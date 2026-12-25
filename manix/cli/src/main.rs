@@ -1,5 +1,6 @@
 //! The `manix` command. Prints one JSON report on stdout and exits 0 only when all is well.
 
+mod brand;
 mod debugger;
 mod engine;
 mod export;
@@ -192,6 +193,7 @@ fn prepare(project: &Project, report: &mut Report) -> bool {
 
 fn check(project: &Project, report: &mut Report) {
     report.step("settings", || settings(project));
+    report.step("own splash and icon", || brand::check(project));
     report.step("paths", || scenes::check_paths(project));
     report.step("rules stay free of Godot", || {
         let tree = ["tree", "--package", "rules", "--edges", "normal,build", "--prefix", "none"];

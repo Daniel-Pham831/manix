@@ -93,6 +93,15 @@ fn unhandled_event() {
 }
 
 #[test]
+fn pictures_of_the_engine() {
+    let game = Game::new("brand");
+    game.edit("godot/project.godot", "boot_splash/image=\"res://brand/splash.png\"\n", "");
+    game.edit("godot/export_presets.cfg", "brand/android/shape.png", "brand/android/gone.png");
+    game.fails(&["check"], "own splash and icon", "boot_splash/image");
+    game.fails(&["check"], "own splash and icon", "adaptive_monochrome_432x432");
+}
+
+#[test]
 fn scene_with_missing_rust_class() {
     let game = Game::new("class");
     game.edit("godot/main.tscn", "type=\"Session\"", "type=\"Sesion\"");

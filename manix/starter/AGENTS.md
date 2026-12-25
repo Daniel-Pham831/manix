@@ -31,6 +31,15 @@ when all is well. Never judge the engine by its own exit code: on macOS it is 0 
 
 GDScript is not allowed unless Rust cannot do the job. Then list the file and the reason in `manix.toml`.
 
+## Splash, icon and licence
+
+- `godot/brand/splash.png` is the one splash: 2048 x 2048, transparent around the picture. The iOS launch screen and the
+  engine's start both show it, fitted to the short side, over `boot_splash/bg_color`. It is empty now; replace it.
+- After a change of that color, make `godot/brand/android/plain.png` the same color. Android shows only the color.
+- `manix check` fails if Godot's own splash or icon would be used, also when a setting is only left out.
+- Godot's licence must be readable in the app, for example from the settings: `Engine::singleton().get_license_text()`.
+  A logo is not needed.
+
 ## Commands
 
 | Command | Use |
