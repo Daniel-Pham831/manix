@@ -1,7 +1,1 @@
-# Engine version this game is made for. `manix check` compares it with the real one.
 godot = "4.8.stable"
-
-# Every GDScript file needs an entry here, with the reason Rust cannot do the job:
-# [[gdscript]]
-# path = "res://example.gd"
-# reason = "..."

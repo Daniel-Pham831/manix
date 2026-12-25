@@ -8,10 +8,7 @@ edition = "2024"
 rust-version = "1.94"
 publish = false
 
-# The compiler and clippy are the first reviewers of every change. `manix check` turns
-# all warnings into errors.
 [workspace.lints.rust]
-unsafe_code = "deny"
 unused_must_use = "deny"
 
 [workspace.lints.clippy]

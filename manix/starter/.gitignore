@@ -4,3 +4,4 @@
 /godot/bin/*
 !/godot/bin/.gdignore
 .DS_Store
+__pycache__/

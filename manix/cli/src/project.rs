@@ -149,6 +149,30 @@ impl Project {
         Ok(c)
     }
 
+    /// The game's own rules for where code goes, if it has them: `tools/rules/check.py`.
+    pub fn code_rules(&self) -> Result<Vec<Problem>> {
+        #[derive(Deserialize)]
+        struct Found {
+            path: String,
+            line: u32,
+            rule: String,
+            what: String,
+            why: String,
+            fix: String,
+        }
+        let script = self.root.join("tools/rules/check.py");
+        if !script.is_file() {
+            return Ok(Vec::new());
+        }
+        let output = process::run(Command::new("python3").arg(&script).arg("--json"), Duration::from_secs(60))?;
+        let found: Vec<Found> =
+            serde_json::from_str(&output.stdout).map_err(|e| format!("{e}: {}", tail(&output.stderr, 10)))?;
+        let problem = |f: Found| {
+            Problem::error(format!("{}: {}. Why: {}. Fix: {}", f.rule, f.what, f.why, f.fix)).at(f.path, f.line)
+        };
+        Ok(found.into_iter().map(problem).collect())
+    }
+
     /// Compiles everything, tests included, with clippy. Warnings count as errors.
     pub fn clippy(&self) -> Result<Vec<Problem>> {
         let mut c = self.cargo(Compiler::Clippy)?;
@@ -340,7 +364,8 @@ pub fn walk(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>> {
             let path = entry.map_err(|e| e.to_string())?.path();
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if path.is_dir() {
-                if !name.starts_with('.') && name != "bin" && name != "target" {
+                let hidden = name.starts_with('.') && name != ".claude";
+                if !hidden && name != "bin" && name != "target" {
                     open.push(path);
                 }
             } else if extensions.is_empty() || path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x)) {

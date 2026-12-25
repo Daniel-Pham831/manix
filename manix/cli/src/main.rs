@@ -194,6 +194,7 @@ fn prepare(project: &Project, report: &mut Report) -> bool {
 fn check(project: &Project, report: &mut Report) {
     report.step("settings", || settings(project));
     report.step("own splash and icon", || brand::check(project));
+    report.step("code rules", || project.code_rules());
     report.step("paths", || scenes::check_paths(project));
     report.step("rules stay free of Godot", || {
         let tree = ["tree", "--package", "rules", "--edges", "normal,build", "--prefix", "none"];
