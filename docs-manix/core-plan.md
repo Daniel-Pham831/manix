@@ -29,9 +29,9 @@ Thời gian build Rust: lần đầu khoảng 65 giây, sửa một dòng khoả
 
 | # | Phần | Trạng thái |
 |---|---|---|
-| 1 | **Lệnh `manix`** (Rust): `new`, `check`, `test`, `run`, `shot`, `inspect`, `export`, `doctor`. In JSON, có giới hạn thời gian | Xong |
+| 1 | **Lệnh `manix`** (Rust): `new`, `check`, `test`, `run`, `play`, `shot`, `inspect`, `export`, `doctor`. In JSON, có giới hạn thời gian | Xong |
 | 2 | **Project mẫu** và `AGENTS.md`. Luật chơi nằm trong crate `rules`, không phụ thuộc Godot | Xong, cố ý giữ mỏng |
-| 3 | **Test**: `cargo test` cho luật chơi; test scene trong engine thật. So ảnh cần mở cửa sổ nên chỉ chạy khi thêm `--window` | Xong |
+| 3 | **Test**: `cargo test` cho luật chơi; test scene trong engine thật. `manix play` cho agent tự chơi, so ảnh và quay phim. Không mở cửa sổ, không chiếm focus, không phát tiếng (xem `manix/PLAY.md`) | Xong |
 | 4 | **Lớp nối với Godot**: node, UI, cách vá code | **Chưa quyết** |
 | 5 | **Khung game mobile**: chuyển màn, save, âm thanh, pool, safe area, màn hình giấy phép | Chờ mục 4 |
 | 6 | **Tên và logo** | Patch nhỏ vào file Godot, chưa làm |
@@ -49,6 +49,7 @@ Mỗi game là **một repo riêng**. Clone manix, build editor, rồi chạy `m
 - Merge tag ổn định vào `main`, không rebase. Nếu có patch vào file Godot, ghi vào `docs-manix/patches.md`.
 - **Bản vá 4.8.x:** nhẹ. [thử] Lấy nhánh `4.8` vào clone shallow: thêm chưa tới 1 MB, tìm đúng gốc chung. Chưa thử khi có xung đột.
 - **Bản lớn 4.9:** cần nhiều lịch sử. [thử] Tải `master` 50 giây được 145 MB, chưa xong thì dừng. Phải chờ `godot-rust` chạy được với bản đó.
+- `manix play` dùng `--embedded`, chế độ nội bộ của editor, nên bản Godot mới có thể đổi nó. `manix/test.sh` có test canh focus và cửa sổ.
 - Sau khi merge: build, chạy `manix/test.sh`, tải template đúng phiên bản, export thử.
 
 ## 6. Tên, logo, giấy phép
