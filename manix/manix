@@ -1,0 +1,15 @@
+#!/bin/sh
+# Builds the manix command if needed, then runs it. Works from any folder.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+for dir in "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do
+	command -v cargo >/dev/null 2>&1 && break
+	if [ -x "$dir/cargo" ]; then PATH="$dir:$PATH"; export PATH; fi
+done
+command -v cargo >/dev/null 2>&1 || { echo "manix: cargo not found. Install Rust from https://rustup.rs" >&2; exit 2; }
+cache=${MANIX_CACHE:-$HOME/Library/Caches/manix}
+# One folder per checkout: the command remembers which engine checkout it belongs to.
+cli="$cache/cli/$(printf %s "$here" | cksum | cut -d" " -f1)"
+CARGO_TARGET_DIR="$cli" \
+	cargo build --quiet --locked --release --jobs "${MANIX_JOBS:-4}" --manifest-path "$here/cli/Cargo.toml"
+exec "$cli/release/manix" "$@"

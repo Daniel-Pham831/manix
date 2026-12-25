@@ -1,0 +1,17 @@
+# Scene tests, run by `manix test` in the real engine. Node paths start at the scene root.
+# Steps:
+#   { call = "method", on = "Node/Path", args = [1] }           a #[func] method
+#   { expect = "property", on = ".", equals = 1 }               waits up to `within_seconds`, 5 by default
+#   { picture = "name.png", tolerance = 0.01 }                  needs `manix test --window`; save with --update-pictures
+
+[[test]]
+name = "three taps finish the session"
+scene = "res://main.tscn"
+steps = [
+	{ call = "tap", on = "." },
+	{ expect = "taps", on = ".", equals = 1 },
+	{ call = "tap", on = "." },
+	{ call = "tap", on = "." },
+	{ call = "tap", on = "." },
+	{ expect = "taps", on = ".", equals = 3 },
+]

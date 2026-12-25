@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/rules", "crates/game"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+# The compiler and clippy are the first reviewers of every change. `manix check` turns
+# all warnings into errors.
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+wildcard_enum_match_arm = "deny"
+as_conversions = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+strip = "debuginfo"
