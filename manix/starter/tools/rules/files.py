@@ -76,6 +76,15 @@ class Source:
         last = self.stem.rsplit("_", 1)
         return last[1] if self.language == ".rs" and len(last) == 2 and last[1] in KINDS else ""
 
+    @cached_property
+    def folder(self):
+        parts = self.path.split("/")
+        return "/".join(parts[:-1]) if len(parts) > 4 else ""
+
+    @cached_property
+    def feature(self):
+        return self.folder.rsplit("/", 1)[-1] or self.stem.removesuffix(f"_{self.kind}")
+
 
 def camel(snake):
     return "".join(word[:1].upper() + word[1:] for word in snake.split("_"))

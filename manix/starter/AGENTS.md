@@ -23,11 +23,14 @@ when all is well. Never judge the engine by its own exit code: on macOS it is 0 
 | `play/` | Scenarios for `manix play`: the game played through real touches, from the outside |
 | `tools/rules` | The checker of this page. A rule that is wrong gets changed there, with an example in `examples.py` |
 
-A Rust file is `src/<feature>/<job>_<kind>.rs` and holds one public type of the same name: `session/session_core.rs` has
-`SessionCore`. `lib.rs` and `mod.rs` only declare and re-export.
+A Rust file is `src/<feature>_<kind>.rs`: `session_core.rs` has `SessionCore`. When a feature needs more files it is a folder,
+`src/<feature>/<job>_<kind>.rs`, with a `mod.rs`. `lib.rs` and `mod.rs` only declare and re-export.
 
-A feature is one folder with one `_core` and one `_data` file named after it. That file may hold several types of its kind:
-`session/session_data.rs` has `GoalData` and `EventData`. A second `_core` is right only for a separate job with a state of its own.
+- **Small types live with their owner.** `EventData` and `GoalData` are in `session_core.rs`. The end of a type's name tells its job, wherever it lives.
+- **A `_data` file has a reason:** several features use it, or it is saved, sent or tuned.
+- **No file under 40 lines beside its owner,** and no folder for one file and its test. A `_node` or `_bridge` stands alone.
+- **What always changes together is one feature.** A second `_core` in it is right only for a separate job with a state of its own.
+
 The kind says what a file may do:
 
 | Suffix | Job | May use |
@@ -43,9 +46,9 @@ I want to add something. Where does it go?
 
 | What | Where |
 |---|---|
-| A rule | The `_core` it belongs to, with a test. What the outside has to react to is a variant of an event in a `_data` file |
+| A rule | The `_core` it belongs to, with a test. What the outside has to react to is a variant of an event, a type that ends in `Data` |
 | Something to see | A scene in `godot/`, and a `_node` if it needs code. It shows what the events say |
-| A number a designer tunes | An `#[export]` of the `_node`, checked once into a `_data` type |
+| A number a designer tunes | An `#[export]` of the `_node`, checked once into a type that ends in `Data` |
 | Something from the system | A `_bridge` with a safe function |
 
 ## The other rules
@@ -54,9 +57,9 @@ I want to add something. Where does it go?
 |---|---|
 | No comments, in any language, not even doc comments | An agent uses one to justify a wrong fix, and nothing fails when it goes stale. A name, a type, a test, an error message or a page in `docs` can hold what it said |
 | 600 lines for a file, 60 for a function | Split a file by job, never by line count |
-| No pieces: a second `_data` in a folder, or a second `_core` without a state | Small pieces hide how a feature works |
-| No wildcard arm over an enum of a `_data` file | A new event has to be answered everywhere, and the compiler makes the list |
-| No behaviour chosen by comparing a name or an id | A new or misspelt name falls through in silence. Read the text into an enum in a `_data` file |
+| No pieces: a small file beside its owner, a second `_data` in a folder, or a second `_core` without a state | Small pieces hide how a feature works |
+| No wildcard arm over an enum of the rules | A new event has to be answered everywhere, and the compiler makes the list |
+| No behaviour chosen by comparing a name or an id | A new or misspelt name falls through in silence. Read the text into an enum once, in `read` of a type that ends in `Data` |
 | No `allow` and no `expect` attribute, no `unwrap`, no `unsafe` or global state outside a `_bridge` | Each hides a fault from the person who has to find it |
 | No sleeping, delayed retry or counting of frames | It hides that nobody says when the other thing is ready |
 | The same 28 words of code never twice | A fix in one of them leaves the other wrong |

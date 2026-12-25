@@ -29,7 +29,7 @@ class Declared:
         self.enums, self.texts = set(), set()
         for source in sources:
             for item in source.items:
-                if item.word == "enum" and source.kind == "data":
+                if item.word == "enum" and (source.kind in ("core", "data") or item.name.endswith("Data")):
                     self.enums.add(item.name)
             for i, token in enumerate(source.tokens[:-6]):
                 if token.text == "const" and source.tokens[i + 2].text == ":" and "str" in [t.text for t in source.tokens[i + 3:i + 6]] and source.tokens[i + 3].text == "&":
@@ -92,24 +92,34 @@ def is_text(token, known):
     return token.kind == "string" or token.text in known.texts
 
 
+def readers_of_text(tokens):
+    lines = set()
+    for i, token in enumerate(tokens[:-1]):
+        if token.text == "impl":
+            opens = find_outside(tokens, i, len(tokens), {"{"})
+            if opens < len(tokens) and tokens[opens - 1].text.endswith("Data"):
+                lines.update(range(tokens[opens].line, tokens[closing(tokens, opens)].line + 1))
+    return lines
+
+
 def check_text(source, known):
-    tokens = source.tokens
+    tokens, reads = source.tokens, readers_of_text(source.tokens)
     for i, token in enumerate(tokens):
         if token.kind == "mark" and token.text in ("==", "!=") and 0 < i < len(tokens) - 1:
             near = [t for t in (tokens[i - 1], tokens[i + 1], tokens[min(i + 2, len(tokens) - 1)]) if is_text(t, known)]
-            if near and (near[0] is not tokens[min(i + 2, len(tokens) - 1)] or tokens[i + 1].text in "&*("):
+            if token.line not in reads and near and (near[0] is not tokens[min(i + 2, len(tokens) - 1)] or tokens[i + 1].text in "&*("):
                 yield compares(source, token.line, near[0].text)
     for found in source.matches:
         for arm in found:
             text = next((t for t in arm.pattern if is_text(t, known)), None)
-            if text and not any(t.text == "if" for t in arm.pattern[:arm.pattern.index(text)]):
+            if text and arm.line not in reads and not any(t.text == "if" for t in arm.pattern[:arm.pattern.index(text)]):
                 yield compares(source, arm.line, text.text)
 
 
 def compares(source, line, text):
     return Problem(source.path, line, "name-string", f"behaviour is chosen by comparing with {text}",
                    "a new or misspelt name falls through in silence, and the compiler cannot list who must handle it",
-                   "read the text into an enum once, in a _data file, or make the behaviour a field of the data that the name stands for")
+                   "read the text into an enum once, in `read` of a type whose name ends in Data, or make the behaviour a field of the data that the name stands for")
 
 
 def bare(pattern):

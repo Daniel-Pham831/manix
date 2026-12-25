@@ -1,2 +1,2 @@
-mod entry;
-mod session;
+mod entry_bridge;
+mod session_node;

@@ -1,10 +1,10 @@
-HUD = "crates/game/src/battle/hud_node.rs"
-SOUND = "crates/game/src/battle/sound_node.rs"
+HUD = "crates/game/src/hud_node.rs"
+SOUND = "crates/game/src/sound_node.rs"
 CORE = "crates/rules/src/level/level_core.rs"
-BRIDGE = "crates/game/src/device/device_bridge.rs"
+BRIDGE = "crates/game/src/device_bridge.rs"
 DATA = {"crates/rules/src/level/event_data.rs": "pub enum EventData { Won, Lost }",
         "crates/rules/src/level/level_core.rs": "pub struct LevelCore;",
-        "crates/game/src/menu/menu_node.rs": "pub struct MenuNode;",
+        "crates/game/src/menu_node.rs": "pub struct MenuNode;",
         "crates/game/Cargo.toml": "[dependencies]\ngodot = '=0.5.6'"}
 LONG = "\n".join(f"pub const N{i}: u32 = {i};" for i in range(601))
 LONG_FUNCTION = "pub struct LevelCore;\npub fn step() {\n" + "".join(f"    go{i}();\n" for i in range(60)) + "}"
@@ -12,7 +12,7 @@ TWIN = "pub fn show(a: u32) -> u32 { let b = a + 1; let c = b * 2; let d = c - 3
 
 
 BAD = [
-    ("kind-uses", HUD, "use crate::menu::MenuNode;\npub struct HudNode(MenuNode);"),
+    ("kind-uses", HUD, "use crate::menu_node::MenuNode;\npub struct HudNode(MenuNode);"),
     ("kind-uses", CORE, "use super::level_test::Helper;\npub struct LevelCore(Helper);"),
     ("comment", CORE, "// why\npub struct LevelCore;"),
     ("comment", CORE, "/// about\npub struct LevelCore;"),
@@ -27,19 +27,21 @@ BAD = [
     ("comment", "native/ios/Shop.swift", 'let a = "https://x" // no'),
     ("syntax", "tools/make.py", "a = (1"),
     ("file-name", "crates/game/src/battle/hud.rs", "pub struct Hud;"),
-    ("file-folder", "crates/game/src/hud_node.rs", "pub struct HudNode;"),
+    ("file-folder", "crates/rules/src/level_data.rs", "#[derive(Serialize)]\npub struct LevelData(u8);"),
+    ("lonely-folder", "crates/game/src/battle/hud_node.rs", "pub struct HudNode;"),
     ("main-type", HUD, "pub struct Hud;"),
     ("main-type", HUD, "struct HudNode;"),
     ("stray-type", HUD, "pub struct HudNode;\npub struct LevelCore;"),
     ("fragment", "crates/rules/src/level/score_data.rs", "pub struct ScoreData(u8);"),
     ("fragment", "crates/rules/src/level/score_core.rs", "pub struct ScoreCore;"),
+    ("fragment", "crates/rules/src/level/score_core.rs", "pub struct ScoreCore { best: u8 }"),
     ("only-declares", "crates/game/src/lib.rs", "mod battle;\npub fn start() {}"),
     ("only-declares", "crates/game/src/lib.rs", "mod battle { pub struct A; }"),
     ("engine", CORE, "pub struct LevelCore(godot::Node);"),
     ("pure", CORE, "use std::time::Instant;\npub struct LevelCore(Instant);"),
     ("pure", CORE, "pub struct LevelCore;\nfn a() { std::fs::read(b); }"),
     ("pure", CORE, "use std::collections::HashMap;\npub struct LevelCore(HashMap<u8, u8>);"),
-    ("pure-crate", "crates/game/src/level/level_core.rs", "pub struct LevelCore;"),
+    ("pure-crate", "crates/game/src/level_core.rs", "pub struct LevelCore;"),
     ("glob-import", HUD, "use rules::level::*;\npub struct HudNode;"),
     ("file-size", CORE, "pub struct LevelCore;\n" + LONG),
     ("file-size", "tools/make.py", "a = 1\n" * 601),
@@ -73,14 +75,16 @@ BAD = [
 
 GOOD = [
     (SOUND, 'pub struct SoundNode;\nfn a(n: u8) { match n { #[cfg(feature = "fast")] 1 => b(), _ => c() } }'),
-    ("crates/rules/src/level/score_core.rs", "pub struct ScoreCore<'a> { best: &'a u8 }"),
-    ("crates/rules/src/bird/bird_data.rs", "pub struct EggData(u8);\npub enum NestData { Full }"),
+    ("crates/rules/src/level/score_core.rs", "pub struct ScoreCore<'a> { best: &'a u8 }" + "\n" * 40),
+    ("crates/rules/src/level/score_data.rs", "#[derive(Serialize)]\npub struct ScoreData(u8);"),
+    (SOUND, 'pub struct SoundNode;\npub enum WordData { Slow }\nimpl WordData { pub fn read(t: &str) -> Option<Self> { match t { "slow" => Some(Self::Slow), _ => None } } }'),
+    ("crates/rules/src/bird_data.rs", "pub struct EggData(u8);\npub enum NestData { Full }"),
     (SOUND, "pub struct SoundNode;\n" + "".join(f"fn {n}(e: &E) {{ match e {{ EventData::Won | EventData::Lost{' | EventData::Lost' * 9} => {n}() }} }}\n" for n in "ab")),
     (CORE, "use crate::level::EventData;\npub struct LevelCore(Vec<EventData>);\nimpl LevelCore { pub fn a<'a>(&'a self) -> &'static str { \"// no\" } }"),
     (HUD, "use godot::classes::Label;\nuse rules::LevelCore;\npub struct HudNode(Label);\nimpl HudNode { pub fn show(&self, l: &LevelCore) { LevelCore::name(); } }"),
     (SOUND, 'pub struct SoundNode;\nfn a(n: u8) { match n { 1 => b("x"), _ => c("y") } }'),
     (BRIDGE, "pub struct Device;\nthread_local! { static A: u8 = 1; }\nfn a() { unsafe { b() } }"),
-    ("crates/rules/src/tower/tower_data.rs", 'pub enum TowerData { Slow }\nimpl TowerData { pub fn read(t: &str) -> Option<Self> { match t { "slow" => Some(Self::Slow), _ => None } } }'),
+    ("crates/rules/src/tower_data.rs", 'pub enum TowerData { Slow }\nimpl TowerData { pub fn read(t: &str) -> Option<Self> { match t { "slow" => Some(Self::Slow), _ => None } } }'),
     ("crates/rules/src/level/level_test.rs", "use super::level_core::*;\n#[test]\nfn a() { b().unwrap(); }"),
     ("crates/game/src/lib.rs", "#![deny(unused)]\npub mod battle;\n#[cfg(test)]\nmod menu;\npub use battle::{HudNode, battle_app::entry};"),
     ("tools/make.py", '#!/usr/bin/env python3\nA = "# no"\nB = f"{A}#"'),

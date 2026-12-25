@@ -67,14 +67,14 @@ fn starter_is_clean() {
 #[test]
 fn compiler_error() {
     let game = Game::new("compiler");
-    game.edit("crates/rules/src/session/session_core.rs", "self.taps += 1;", "self.taps += \"1\";");
+    game.edit("crates/rules/src/session_core.rs", "self.taps += 1;", "self.taps += \"1\";");
     game.fails(&["check"], "clippy", "E0277");
 }
 
 #[test]
 fn clippy_warning() {
     let game = Game::new("clippy");
-    game.edit("crates/rules/src/session/session_core.rs", "        self.taps\n", "        return self.taps;\n");
+    game.edit("crates/rules/src/session_core.rs", "        self.taps\n", "        return self.taps;\n");
     game.fails(&["check"], "clippy", "needless_return");
 }
 
@@ -82,7 +82,7 @@ fn clippy_warning() {
 fn unwrap_is_not_allowed() {
     let game = Game::new("unwrap");
     game.edit(
-        "crates/game/src/session/session_node.rs",
+        "crates/game/src/session_node.rs",
         "let event = session.tap();",
         "let event = Some(session.tap()).unwrap();",
     );
@@ -93,7 +93,7 @@ fn unwrap_is_not_allowed() {
 fn unhandled_event() {
     let game = Game::new("event");
     game.edit(
-        "crates/rules/src/session/session_data.rs",
+        "crates/rules/src/session_core.rs",
         "    IgnoredAfterTheEnd,\n}",
         "    IgnoredAfterTheEnd,\n    Paused,\n}",
     );
@@ -103,8 +103,8 @@ fn unhandled_event() {
 #[test]
 fn code_in_the_wrong_place() {
     let game = Game::new("place");
-    game.edit("crates/rules/src/session/session_data.rs", "#[must_use]", "// a note\n#[must_use]");
-    game.edit("crates/rules/src/session/session_core.rs", "use super::", "use std::time::Instant;\nuse super::");
+    game.edit("crates/rules/src/session_core.rs", "#[must_use]", "// a note\n#[must_use]");
+    game.edit("crates/rules/src/session_core.rs", "use std::num::", "use std::time::Instant;\nuse std::num::");
     game.fails(&["check"], "code rules", "comment: a comment");
     game.fails(&["check"], "code rules", "a _core uses Instant");
 }
@@ -161,7 +161,7 @@ fn engine_error_with_exit_code_zero() {
 fn scene_that_never_ends() {
     let game = Game::new("hang");
     game.edit(
-        "crates/game/src/session/session_node.rs",
+        "crates/game/src/session_node.rs",
         "    fn ready(&mut self) {",
         "    fn ready(&mut self) {\n        while std::hint::black_box(self.goal) == 3 {\n            std::hint::spin_loop();\n        }",
     );
@@ -192,7 +192,7 @@ fn wrong_engine_version() {
 #[test]
 fn broken_rule() {
     let game = Game::new("rule");
-    game.edit("crates/rules/src/session/session_core.rs", "self.taps += 1;", "self.taps += 2;");
+    game.edit("crates/rules/src/session_core.rs", "self.taps += 1;", "self.taps += 2;");
     game.fails(&["test"], "rust tests", "reaching_the_goal_ends_the_session");
     game.fails(&["test"], "scene test: three taps finish the session", "expected 1");
 }
@@ -209,7 +209,7 @@ fn scene_test_with_missing_method() {
 #[test]
 fn copies_do_not_share_results() {
     let (good, bad) = (Game::new("copy-good"), Game::new("copy-bad"));
-    bad.edit("crates/rules/src/session/session_core.rs", "self.taps += 1;", "self.taps += 2;");
+    bad.edit("crates/rules/src/session_core.rs", "self.taps += 1;", "self.taps += 2;");
     for _ in 0..2 {
         assert!(good.manix(&["test"]).0);
         bad.fails(&["test"], "scene test: three taps finish the session", "expected 1");
@@ -243,7 +243,7 @@ fn starter_can_be_played() {
     };
     let (ok, report) = play();
     assert!(ok, "{report:#}");
-    game.edit("crates/rules/src/session/session_core.rs", "self.taps += 1;", "self.taps += 2;");
+    game.edit("crates/rules/src/session_core.rs", "self.taps += 1;", "self.taps += 2;");
     let (ok, report) = play();
     assert!(!ok && report.to_string().contains("/root/Main:taps is 2, expected == 1"), "{report:#}");
 }

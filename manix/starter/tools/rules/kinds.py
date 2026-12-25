@@ -38,20 +38,20 @@ class Known:
         for source in sources:
             for item in source.items if source.kind else ():
                 if item.public and item.word != "mod":
-                    self.kinds.setdefault((source.crate, item.name), set()).add(source.kind)
+                    self.kinds.setdefault((source.crate, item.name), set()).add(kind_of_type(item.name) or source.kind)
 
     def look_up(self, source, parts):
         crate = source.crate if parts[0] in ("crate", "self", "super") else parts[0]
         if crate not in self.crates:
             return set()
         for part in parts[1:]:
-            tail = part.rsplit("_", 1)
-            if len(tail) == 2 and tail[1] in KINDS and part.islower():
-                return {tail[1]}
-        for part in parts[1:]:
             found = self.kinds.get((crate, part)) if part == parts[-1] or part[0].isupper() else None
             if found:
                 return found
+        for part in parts[1:]:
+            tail = part.rsplit("_", 1)
+            if len(tail) == 2 and tail[1] in KINDS and part.islower():
+                return {tail[1]}
         return {kind for kind in map(kind_of_type, parts[1:]) if kind}
 
 

@@ -26,7 +26,7 @@ def problems(sources):
         found += kinds.check(source, known)
         found += habits.check(source, declared)
     found += kinds.check_crates(all_sources)
-    found += names.check_fragments(all_sources)
+    found += names.check_features(all_sources)
     found += twins.check(all_sources)
     return sorted(set(found), key=lambda p: (p.path, p.line, p.rule))
 

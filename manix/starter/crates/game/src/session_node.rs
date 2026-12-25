@@ -2,7 +2,7 @@ use godot::classes::{INode, Node};
 use godot::global::godot_error;
 use godot::obj::{Base, WithUserSignals};
 use godot::register::{GodotClass, godot_api};
-use rules::session::{EventData, GoalData, InvalidGoal, SessionCore};
+use rules::session_core::{EventData, GoalData, InvalidGoal, SessionCore};
 
 #[derive(GodotClass)]
 #[class(init, base = Node, rename = Session)]

@@ -1,4 +1,4 @@
-use super::{EventData, GoalData, InvalidGoal, SessionCore};
+use super::session_core::{EventData, GoalData, InvalidGoal, SessionCore};
 
 #[test]
 fn reaching_the_goal_ends_the_session() {
