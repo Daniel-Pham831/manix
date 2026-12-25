@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# Never add `godot` here. `manix check` rejects it.
 [dependencies]
 
 [lints]

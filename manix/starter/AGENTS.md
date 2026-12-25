@@ -9,6 +9,7 @@ This game runs on manix, a Godot 4.8 fork. Work from the command line; you do no
 2. `manix check` until it prints `"ok": true`.
 3. `manix test`.
 
+`manix check` begins with `python3 tools/rules/check.py`, which also runs by itself after every edit by Claude Code.
 Do not call work finished before both pass. Every command prints one JSON report and exits 0 only
 when all is well. Never judge the engine by its own exit code: on macOS it is 0 even after errors.
 
@@ -16,20 +17,78 @@ when all is well. Never judge the engine by its own exit code: on macOS it is 0 
 
 | Place | What |
 |---|---|
-| `crates/rules` | All game rules, in plain Rust. No `godot` dependency, no clock, no hidden randomness: pass them in. Test with `#[test]`. |
-| `crates/game` | The thin layer that connects rules to Godot nodes. No rules here. How this layer works is still being decided, so keep it small. |
-| `godot/` | Project settings, scenes, assets, and scene tests in `tests/scenes.toml`. |
-| `play/` | Scenarios for `manix play`: the game played through real touches, from the outside. |
+| `crates/rules` | All game rules, in plain Rust. No `godot` dependency, no clock, no hidden randomness: pass them in. Test with `#[test]` |
+| `crates/game` | The thin layer that connects rules to Godot nodes. No rules here. How this layer works is still being decided, so keep it small |
+| `godot/` | Project settings, scenes, assets, and scene tests in `tests/scenes.toml` |
+| `play/` | Scenarios for `manix play`: the game played through real touches, from the outside |
+| `tools/rules` | The checker of this page. A rule that is wrong gets changed there, with an example in `examples.py` |
+
+A Rust file is `src/<feature>_<kind>.rs`: `session_core.rs` has `SessionCore`. When a feature needs more files it is a folder,
+`src/<feature>/<job>_<kind>.rs`, with a `mod.rs`. `lib.rs` and `mod.rs` only declare and re-export.
+
+- **Small types live with their owner.** `EventData` and `GoalData` are in `session_core.rs`. The end of a type's name tells its job, wherever it lives.
+- **A `_data` file has a reason:** several features use it, or it is saved, sent or tuned.
+- **No file under 40 lines beside its owner,** and no folder for one file and its test. A `_node` or `_bridge` stands alone.
+- **What always changes together is one feature.** A second `_core` in it is right only for a separate job with a state of its own.
+
+The kind says what a file may do:
+
+| Suffix | Job | May use |
+|---|---|---|
+| `_core` | Rules and decisions, in `crates/rules` | `_core`, `_data` |
+| `_data` | Types for input, settings and events. Checks, and reading text into an enum, but no other behaviour | `_data` |
+| `_node` | A Godot class. Hands input to the core it owns and turns its events into signals. Decides nothing | `_core`, `_data`, `godot` |
+| `_bridge` | Carries values over a border Rust cannot check. The only home of `unsafe` and of `static`. Its type drops the suffix | `_bridge`, `_core`, `_data`, `godot` |
+| `_tool` | A command on the developer's machine | everything |
+| `_test` | Tests, beside what they test | everything |
+
+I want to add something. Where does it go?
+
+| What | Where |
+|---|---|
+| A rule | The `_core` it belongs to, with a test. What the outside has to react to is a variant of an event, a type that ends in `Data` |
+| Something to see | A scene in `godot/`, and a `_node` if it needs code. It shows what the events say |
+| A number a designer tunes | An `#[export]` of the `_node`, checked once into a type that ends in `Data` |
+| Something from the system | A `_bridge` with a safe function |
+
+## The other rules
+
+| Rule | Reason |
+|---|---|
+| No comments, in any language, not even doc comments | An agent uses one to justify a wrong fix, and nothing fails when it goes stale. A name, a type, a test, an error message or a page in `docs` can hold what it said |
+| 600 lines for a file, 60 for a function | Split a file by job, never by line count |
+| No pieces: a small file beside its owner, a second `_data` in a folder, or a second `_core` without a state | Small pieces hide how a feature works |
+| No wildcard arm over an enum of the rules | A new event has to be answered everywhere, and the compiler makes the list |
+| No behaviour chosen by comparing a name or an id | A new or misspelt name falls through in silence. Read the text into an enum once, in `read` of a type that ends in `Data` |
+| No `allow` and no `expect` attribute, no `unwrap`, no `unsafe` or global state outside a `_bridge` | Each hides a fault from the person who has to find it |
+| No sleeping, delayed retry or counting of frames | It hides that nobody says when the other thing is ready |
+| The same 28 words of code never twice | A fix in one of them leaves the other wrong |
+| No `use x::*` outside tests and bridges | Nobody can tell what the file uses |
 
 ## Types are the blueprint
 
 - Make wrong states impossible: a newtype for each kind of number, an enum for each set of choices.
 - Turn raw input into those types once, at the edge, with `TryFrom`. Handle the error there.
-- Match every enum case. Do not use `_` for enums; a new case must break the build until it is handled.
-- Do not silence a lint to get past `manix check`. If one is wrong here, use `#[expect(..., reason = "...")]`.
 - Report bad scene data with `godot_error!`, so that `manix check` sees it.
 
-GDScript is not allowed unless Rust cannot do the job. Then list the file and the reason in `manix.toml`.
+GDScript is not allowed unless Rust cannot do the job. Then list the file and the reason in `manix.toml`, which
+also says which engine the game is made for:
+
+```toml
+[[gdscript]]
+path = "res://example.gd"
+reason = "why Rust cannot do it"
+```
+
+## Scene tests
+
+`godot/tests/scenes.toml` is run by `manix test` in the real engine. Node paths start at the scene root.
+
+| Step | Meaning |
+|---|---|
+| `{ call = "method", on = "Node/Path", args = [1] }` | Calls a `#[func]` method |
+| `{ expect = "property", on = ".", equals = 1 }` | Waits up to `within_seconds`, 5 by default |
+| `{ picture = "name.png", tolerance = 0.001 }` | The share of pixels that may change; save it with `--update-pictures` |
 
 ## Splash, icon and licence
 
