@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[node name="Main" type="Session"]
+goal = 3
+
+[node name="Tap" type="Button" parent="."]
+offset_right = 200.0
+offset_bottom = 80.0
+text = "Tap"
+
+[connection signal="pressed" from="Tap" to="." method="tap"]

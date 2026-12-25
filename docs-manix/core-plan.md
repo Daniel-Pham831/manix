@@ -1,73 +1,72 @@
 # manix: baseline và kế hoạch core
 
-25/12/2026. Gốc: Godot `4.8-stable` (`6b1d992`), chưa sửa mã engine. **[thử]** = đã chạy trên bản build này, **[đọc]** = chỉ đọc mã nguồn hoặc tài liệu.
+25/12/2026. Gốc: Godot `4.8-stable` (`6b1d992`), chưa sửa file nào của Godot. **[thử]** = đã chạy trên bản build này, **[đọc]** = chỉ đọc mã nguồn hoặc tài liệu.
 
-**Đề xuất chính:** viết core bằng GDScript và một công cụ dòng lệnh, chưa thêm C++. Nhờ vậy ta dùng được template Android/iOS dựng sẵn của Godot (giống Build Support của Unity), khỏi tự build.
+**Đã chốt:** Godot làm nền, Rust làm ngôn ngữ chính, vì kiểu dữ liệu buộc AI agent làm đúng. **Chưa chốt:** code game nối vào Godot bằng cách nào. Daniel muốn 95% code, kể cả UI, vá được mà không cần build lại lên store; thư viện Rust native không vá được như vậy trên iOS và Android. Phần này đang được nghiên cứu.
 
-## 1. Baseline [thử]
-
-Editor macOS arm64 build xong trong **7 phút 2 giây** (6 job, máy đang bận). File chạy 122 MB, thư mục `bin/` 741 MB, phiên bản `4.8.stable.custom_build.6b1d9928d`. Một project nhỏ đã import và chạy headless được. Venv cần `scons` và `zstandard`. Lệnh: `scons platform=macos arch=arm64 target=editor vulkan=no accesskit=no angle=no scu_build=yes -j6`.
-
-## 2. AI agent làm được gì khi không mở GUI
+## 1. Đã chứng minh được gì
 
 | Việc | Kết quả |
 |---|---|
-| Tạo, sửa scene | [thử] Được: sửa thẳng file `.tscn` (dạng text), bằng script, hoặc qua plugin trong editor headless |
-| Import, chạy, test | [thử] Được. Project mới phải `--import` trước. Không có sẵn test runner cho game |
-| Chụp ảnh, quay từng khung hình | [thử] Chỉ khi có cửa sổ. `--headless` không vẽ hình, script chờ khung hình sẽ treo |
-| Bấm nút giả lập | [thử] Được, kể cả headless |
-| Soi game đang chạy | [thử] Được qua `--remote-debug`: đọc cây node, sửa biến, chụp ảnh, nhận lỗi kèm dòng. Phải tự viết client |
-| Kiểm lỗi script | [thử] Được qua `--check-only` hoặc language server |
-| Export | [thử] Ra `.pck` và chạy lại được. macOS, iOS, Android dừng vì thiếu template |
+| Editor macOS arm64 | [thử] Build 7 phút, file chạy 122 MB |
+| Crate `godot` 0.5.6 (API tới 4.7) trên bản 4.8 này | [thử] Chạy được, có và không có cửa sổ: node Rust, signal có kiểu, scene |
+| Android arm64 | [thử] Ra APK 60 MB có thư viện Rust, ký bằng khóa debug, đúng chuẩn trang 16 KB |
+| iOS arm64 | [thử] Ra project Xcode, build xong khi tắt ký, thư viện Rust nằm trong app |
+| Template export chính thức của Godot | [thử] Đủ dùng ở chế độ debug, không cần tự build |
+| **Chạy trên điện thoại thật** | **Chưa thử, cả Android lẫn iOS** |
 
-**Chỗ agent dễ bị lừa [thử]:** trên macOS headless, script sai cú pháp hoặc scene không tồn tại vẫn trả mã thoát 0 ("thành công"), vì `platform/macos/os_macos.mm` bỏ qua kết quả khởi động. Lỗi script lúc game chạy cũng trả 0. Công cụ của ta phải đọc log.
+Thời gian build Rust: lần đầu khoảng 65 giây, sửa một dòng khoảng 0,5 giây (debug, macOS). Bản release cho điện thoại lần đầu khoảng 4,5 phút khi build hai nền tảng cùng lúc; thư viện nặng 5,8 MB (Android) và 4,3 MB (iOS). Thư mục build chung 2,9 GB cho cả ba nền tảng ở chế độ debug.
+
+## 2. Bẫy đã gặp, và cách `manix` xử lý
+
+- **Godot trả mã thoát 0 dù có lỗi** (macOS, headless): `manix` đọc log, không tin mã thoát.
+- **Godot 4.8 crash khi `--import` gặp extension lần đầu:** `manix` ghi sẵn `.godot/extension_list.cfg`, nên không còn crash.
+- **Viết sai tên thuộc tính trong scene thì Godot lặng lẽ bỏ qua:** `manix check` so tên với danh sách class thật.
+- **Hai bản sao của một game dùng chung thư mục build thì Cargo lấy nhầm kết quả của nhau:** `manix` tách riêng phần code của từng bản.
+- **Editor đang mở trên macOS vẫn chạy code Rust cũ sau khi build lại:** phải mở lại editor. Chưa có cách tránh.
 
 ## 3. Core gồm gì, theo thứ tự ưu tiên
 
-| # | Phần | Đặt ở đâu |
+| # | Phần | Trạng thái |
 |---|---|---|
-| 1 | **Lệnh `manix`**: `new`, `check`, `test`, `run`, `shot`, `inspect`. Trả JSON, mã thoát đúng, có giới hạn thời gian | Script Python + addon GDScript |
-| 2 | **Project mẫu** và `AGENTS.md` ghi luật cho agent | GDScript |
-| 3 | **Test runner**: test logic, chạy scene, so ảnh | Addon GDScript |
-| 4 | **Export** Android/iOS bằng một lệnh | Script Python |
-| 5 | **Khung game mobile**: chuyển màn, save, âm thanh, pool, safe area | Addon GDScript, chỉ thêm khi game cần |
-| 6 | **Tên và logo** | Patch nhỏ vào file Godot |
-| 7 | **Module C++** cho chỗ nóng | Chỉ khi đo trên điện thoại thật thấy GDScript không kịp |
+| 1 | **Lệnh `manix`** (Rust): `new`, `check`, `test`, `run`, `shot`, `inspect`, `export`, `doctor`. In JSON, có giới hạn thời gian | Xong |
+| 2 | **Project mẫu** và `AGENTS.md`. Luật chơi nằm trong crate `rules`, không phụ thuộc Godot | Xong, cố ý giữ mỏng |
+| 3 | **Test**: `cargo test` cho luật chơi; test scene trong engine thật. So ảnh cần mở cửa sổ nên chỉ chạy khi thêm `--window` | Xong |
+| 4 | **Lớp nối với Godot**: node, UI, cách vá code | **Chưa quyết** |
+| 5 | **Khung game mobile**: chuyển màn, save, âm thanh, pool, safe area, màn hình giấy phép | Chờ mục 4 |
+| 6 | **Tên và logo** | Patch nhỏ vào file Godot, chưa làm |
 
-Mọi thứ của ta nằm trong thư mục `manix/` ở gốc repo, Godot không có thư mục này nên không xung đột. Module C++ sau này đặt ở `manix/modules`, build bằng tùy chọn `custom_modules=` có sẵn [đọc]. Lỗi mã thoát thì gửi bản sửa cho Godot, không giữ patch riêng.
+`manix check` bắt được lỗi biên dịch, cảnh báo clippy, scene trỏ tới class, file, thuộc tính hoặc method không có, lỗi Godot có mã thoát 0, scene bị treo, và GDScript chưa khai báo lý do. Mỗi loại có một test cố ý làm hỏng. Hiện chưa có dòng GDScript nào.
+
+Mọi thứ nằm trong `manix/` và `docs-manix/`, Godot không có hai thư mục này nên không xung đột khi merge.
 
 ## 4. Mở game mới
 
-Mỗi game là **một repo riêng**. Clone manix, build editor, rồi `manix new ../tower-defense` chép project mẫu và addon sang, ghi lại phiên bản manix. `check` và `test` phải xanh ngay từ đầu; `manix update` lấy core mới về sau. Project mẫu có renderer Mobile, một màn chơi thử, một test, preset export và màn hình giấy phép. Với người quen Unity: scene kiêm luôn prefab, autoload giống singleton, Resource giống ScriptableObject.
+Mỗi game là **một repo riêng**. Clone manix, build editor, rồi chạy `manix new ../ten-game`. Với người quen Unity: scene kiêm luôn prefab, autoload giống singleton, Resource giống ScriptableObject, crate giống assembly definition.
 
 ## 5. Lấy bản Godot mới
 
-- Merge tag ổn định vào `main`, không rebase. Mỗi patch vào file Godot ghi một dòng trong `docs-manix/patches.md`.
-- **Bản vá 4.8.x:** nhẹ. [thử] Lấy nhánh `4.8` (hơn ta 23 commit) vào một clone shallow tạm: thêm chưa tới 1 MB và tìm đúng gốc chung. Chưa thử khi có xung đột.
-- **Bản lớn 4.9:** cần nhiều lịch sử. [thử] Tải `master` 50 giây được 145 MB, chưa xong thì dừng. Repo Godot khoảng 2 GB.
-- Sau khi merge: build, chạy test của project mẫu, tải template đúng phiên bản, export thử.
+- Merge tag ổn định vào `main`, không rebase. Nếu có patch vào file Godot, ghi vào `docs-manix/patches.md`.
+- **Bản vá 4.8.x:** nhẹ. [thử] Lấy nhánh `4.8` vào clone shallow: thêm chưa tới 1 MB, tìm đúng gốc chung. Chưa thử khi có xung đột.
+- **Bản lớn 4.9:** cần nhiều lịch sử. [thử] Tải `master` 50 giây được 145 MB, chưa xong thì dừng. Phải chờ `godot-rust` chạy được với bản đó.
+- Sau khi merge: build, chạy `manix/test.sh`, tải template đúng phiên bản, export thử.
 
 ## 6. Tên, logo, giấy phép
 
-- **Đổi:** `name`, `short_name` trong `version.py`; icon, splash, logo của editor; `Info.plist`.
-- **Không đổi:** tên class, `project.godot`, macro `GODOT_*`. Đổi hàng loạt sẽ làm mọi lần merge khó.
-- **Phải giữ [đọc]:** `LICENSE.txt`, `COPYRIGHT.txt`, `AUTHORS.md`, bản quyền đầu file. Mỗi game kèm giấy phép MIT của Godot và thông báo của thư viện bên thứ ba.
+- **Đổi:** `name`, `short_name` trong `version.py`; icon, splash, logo của editor; `Info.plist`. **Không đổi:** tên class, `project.godot`, macro `GODOT_*`.
+- **Phải giữ [đọc]:** `LICENSE.txt`, `COPYRIGHT.txt`, `AUTHORS.md`, bản quyền đầu file. Mỗi game kèm giấy phép của Godot, của thư viện bên thứ ba và của các crate Rust. `godot-rust` dùng MPL 2.0: game vẫn đóng mã được, nhưng nếu sửa chính `godot-rust` thì phải công bố phần sửa.
 - **Thương hiệu [đọc]:** [Godot Foundation](https://godot.foundation/policies-and-procedures/trademark-policy) cấm đặt tên Godot cho engine thương mại và cấm lấy logo Godot làm logo của mình. Ghi "made with Godot Engine" thì được.
 
 ## 7. Android và iOS
 
-- **Còn thiếu cho cả hai:** template 4.8 (file tải 1,3 GB, chỉ giữ phần cần).
-- **Android thiếu:** JDK 17 (đang có 8), command-line tools, build-tools 36.1.0, platform android-36, keystore. File AAB cho Google Play cần thêm build Gradle; tài liệu còn liệt kê NDK 29, cỡ 2,4 GB nếu tương đương bản của Unity.
-- **iOS:** đã có Xcode 27.1 và một chứng chỉ Apple Development. Cần Team ID, bundle ID và tài khoản Apple Developer trả phí để lên App Store (chưa rõ Daniel có chưa). Simulator chỉ chạy renderer Compatibility [đọc], nên cần iPhone thật.
-- **Nếu sau này game có C++** thì phải tự build template: Android trên PC Windows, iOS bắt buộc máy Mac. Runner GitHub tiêu chuẩn [miễn phí cho repo public](https://docs.github.com/billing/managing-billing-for-github-actions/about-billing-for-github-actions) như repo hiện tại, nhưng kế hoạch không dựa vào đó. Nên tắt CI có sẵn của Godot bằng biến `DISABLE_GODOT_CI`.
+- **Android:** NDK 27 và JDK 17 của Unity dùng được. SDK của Unity thiếu `build-tools/36.1.0` và `cmdline-tools/latest`, nên hai gói này được cài riêng cho manix. File AAB cho Google Play cần thêm build Gradle và khóa release, chưa thử.
+- **iOS:** cần Team ID, và tài khoản Apple Developer trả phí để lên App Store. Simulator chỉ chạy renderer Compatibility [đọc], nên cần iPhone thật.
+- `manix doctor` báo máy còn thiếu gì. Kế hoạch không dựa vào GitHub Actions.
 
 ## 8. Daniel cần quyết
 
-1. **Core chỉ GDScript, chưa có C++?** Đề xuất: đồng ý.
-2. **Mỗi game một repo riêng?** Đề xuất: đồng ý, để cập nhật engine và game độc lập.
-3. **Làm phần 1 đến 3 trước, khung mobile rút ra từ tower defense?** Đề xuất: đồng ý.
-4. **Tower defense 2D hay 3D, dọc hay ngang?** Đề xuất: 2D, dọc. Project mẫu phụ thuộc vào câu này.
-5. **Khi nào lên 4.9?** Đề xuất: sau khi game đầu tiên phát hành; trước đó chỉ lấy bản vá 4.8.x.
-6. **Giữ tên "manix" khi công khai?** Manix cũng là nhãn hiệu bao cao su của Ansell. Đề xuất: dùng nội bộ, tra cứu nhãn hiệu trước khi quảng bá. Cần logo riêng.
-7. **Cho cài JDK 17, Android SDK và template lên Mac này (còn khoảng 11 GB)?** Đề xuất: cài phần APK trước, dọn ổ đĩa rồi mới thêm NDK và Gradle.
-8. **GitHub:** Daniel thêm scope `workflow` cho token để push được. Nhánh mặc định đang là `master`, đề xuất đổi sang `main`.
+1. **Lớp nối với Godot và cách vá code?** Chờ kết quả nghiên cứu. Đề xuất: chưa viết hệ thống hay UI nào trước khi chốt.
+2. **Thử trên điện thoại thật khi nào?** Đề xuất: ngay sau câu 1, Android trước vì không cần tài khoản trả phí. Đây là rủi ro lớn nhất còn lại.
+3. **Tower defense 2D hay 3D, dọc hay ngang?** Đề xuất: 2D, dọc.
+4. **Khi nào lên 4.9?** Đề xuất: sau khi game đầu tiên phát hành; trước đó chỉ lấy bản vá 4.8.x.
+5. **Giữ tên "manix" khi công khai?** Manix cũng là nhãn hiệu bao cao su của Ansell. Đề xuất: tra cứu nhãn hiệu trước khi quảng bá. Cần logo riêng.

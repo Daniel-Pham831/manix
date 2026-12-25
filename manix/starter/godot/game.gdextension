@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+reloadable = true
+
+[libraries]
+
+macos.debug = "res://bin/macos/libgame.dylib"
+macos.release = "res://bin/macos/libgame.dylib"
+android.debug.arm64 = "res://bin/android/libgame.so"
+android.release.arm64 = "res://bin/android/libgame.so"
+ios.debug.arm64 = "res://bin/ios/libgame.dylib"
+ios.release.arm64 = "res://bin/ios/libgame.dylib"

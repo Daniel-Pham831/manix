@@ -1,0 +1,6 @@
+/target/
+/build/
+/godot/.godot/
+/godot/bin/*
+!/godot/bin/.gdignore
+.DS_Store

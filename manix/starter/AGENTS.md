@@ -1,0 +1,52 @@
+# Rules for agents
+
+This game runs on manix, a Godot 4.8 fork. Work from the command line; you do not need the editor.
+`manix` below means the `manix/manix` script in the engine checkout.
+
+## The loop
+
+1. Change the code.
+2. `manix check` until it prints `"ok": true`.
+3. `manix test`.
+
+Do not call work finished before both pass. Every command prints one JSON report and exits 0 only
+when all is well. Never judge the engine by its own exit code: on macOS it is 0 even after errors.
+
+## Where code goes
+
+| Place | What |
+|---|---|
+| `crates/rules` | All game rules, in plain Rust. No `godot` dependency, no clock, no hidden randomness: pass them in. Test with `#[test]`. |
+| `crates/game` | The thin layer that connects rules to Godot nodes. No rules here. How this layer works is still being decided, so keep it small. |
+| `godot/` | Project settings, scenes, assets, and scene tests in `tests/scenes.toml`. |
+
+## Types are the blueprint
+
+- Make wrong states impossible: a newtype for each kind of number, an enum for each set of choices.
+- Turn raw input into those types once, at the edge, with `TryFrom`. Handle the error there.
+- Match every enum case. Do not use `_` for enums; a new case must break the build until it is handled.
+- Do not silence a lint to get past `manix check`. If one is wrong here, use `#[expect(..., reason = "...")]`.
+- Report bad scene data with `godot_error!`, so that `manix check` sees it.
+
+GDScript is not allowed unless Rust cannot do the job. Then list the file and the reason in `manix.toml`.
+
+## Commands
+
+| Command | Use |
+|---|---|
+| `manix check` | Compiler, clippy, missing files, classes, properties and signals in scenes, engine errors |
+| `manix test` | `cargo test`, then the scene tests in the real engine |
+| `manix inspect [--node /root/Main]` | Node tree or one node's properties from a running game |
+| `manix shot out.png --window` | Picture of the game. Headless mode draws nothing, so it opens a window |
+| `manix run --seconds 5` | Run without a window, and get the log |
+| `manix export android` or `ios` | APK, or Xcode project, in `build/` |
+| `manix doctor` | What this machine lacks |
+
+Good to know:
+
+- `--window` may take focus from the person using this machine. Use it only when they agreed.
+  `manix test` skips picture tests without it, and says so.
+- Plain `cargo test -p rules` also works. For the rest use `manix`, which shares compiled code between games.
+- After a Rust change, restart an open editor. On macOS it keeps running the old library.
+- `check` opens each scene alone for half a second, so every scene must be able to open by itself.
+- A released game must show the licences of Godot, its parts and the Rust crates. This starter does not do it yet.
