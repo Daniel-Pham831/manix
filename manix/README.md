@@ -8,7 +8,8 @@ releases merge cleanly.
 | `manix` | Script that builds and runs the command. Call it from anywhere. |
 | `cli/` | The command, in Rust |
 | `starter/` | The project that `manix new` copies |
-| `test.sh` | All checks for the command, with one broken game for each kind of mistake |
+| `test.sh` | All checks for the command, with one broken game for each kind of mistake. Needs ffmpeg |
+| `PLAY.md` | How an agent plays, tests and records a game with `manix play` |
 
 ## First use
 

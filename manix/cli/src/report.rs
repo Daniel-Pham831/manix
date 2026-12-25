@@ -3,7 +3,7 @@
 use serde::Serialize;
 use std::time::Instant;
 
-pub type Result<T> = std::result::Result<T, String>;
+pub type Result<T, E = String> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -46,6 +46,8 @@ pub struct Step {
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub ok: bool,
+    /// 0 passed, 1 failed. `manix play` also has 2: the test itself could not run.
+    pub exit_code: u8,
     pub command: &'static str,
     pub steps: Vec<Step>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,7 +56,7 @@ pub struct Report {
 
 impl Report {
     pub fn new(command: &'static str) -> Self {
-        Self { ok: true, command, steps: Vec::new(), data: None }
+        Self { ok: true, exit_code: 0, command, steps: Vec::new(), data: None }
     }
 
     /// Runs one step and records it. Returns whether it passed.
@@ -75,6 +77,9 @@ impl Report {
         }
         let ok = problems.iter().all(|p| p.severity != Severity::Error);
         self.ok &= ok;
+        if !ok && self.exit_code == 0 {
+            self.exit_code = 1;
+        }
         self.steps.push(Step { name, ok, ms: start.elapsed().as_millis(), problems });
         ok
     }

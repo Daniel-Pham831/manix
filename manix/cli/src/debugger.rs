@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 pub struct Game {
@@ -18,6 +18,9 @@ pub struct Game {
     buffer: Vec<u8>,
     thread: i64,
     log: PathBuf,
+    keep_log: bool,
+    /// Errors and dialogs the game reported over the connection, even if it silenced its log.
+    pub reported: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -35,18 +38,29 @@ pub struct Node {
 }
 
 impl Game {
-    pub fn start(project: &Path, scene: Option<&str>, args: &[&str]) -> Result<Self> {
+    /// Starts the game without drawing or sound, running in real time.
+    pub fn start_headless(project: &Path, scene: Option<&str>) -> Result<Self> {
+        let mut command = engine::command(project)?;
+        command.arg("--headless").args(scene.map(|s| ["--scene", s]).into_iter().flatten());
+        let log = temp_path("game-log");
+        let mut game = Self::start(command, &[], log.clone(), Duration::from_secs(20)).map_err(|e| {
+            let text = fs::read_to_string(&log).unwrap_or_default();
+            let _ = fs::remove_file(&log);
+            format!("{e}:\n{}", crate::project::tail(&text, 10))
+        })?;
+        game.keep_log = false;
+        Ok(game)
+    }
+
+    /// Runs `command` with the debugger connected, and `args` for the game itself. The log stays on disk.
+    pub fn start(mut command: Command, args: &[String], log: PathBuf, limit: Duration) -> Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let log = temp_path("game-log");
-        let file = File::create(&log).map_err(|e| e.to_string())?;
-        let mut command = engine::command(project)?;
-        command.args(["--remote-debug", &format!("tcp://127.0.0.1:{port}"), "--ignore-error-breaks"]).args(args);
-        if let Some(scene) = scene {
-            command.args(["--scene", scene]);
-        }
+        let file = File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
         let mut child = command
+            .args(["--remote-debug", &format!("tcp://127.0.0.1:{port}"), "--ignore-error-breaks", "--"])
+            .args(args)
             .stdin(Stdio::null())
             .stdout(file.try_clone().map_err(|e| e.to_string())?)
             .stderr(file)
@@ -58,12 +72,10 @@ impl Game {
                 Ok((stream, _)) => break stream,
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {
                     let ended = child.try_wait().ok().flatten().is_some();
-                    if ended || start.elapsed() > Duration::from_secs(20) {
+                    if ended || start.elapsed() > limit {
                         let _ = child.kill();
                         let _ = child.wait();
-                        let text = fs::read_to_string(&log).unwrap_or_default();
-                        let _ = fs::remove_file(&log);
-                        return Err(format!("the game did not start:\n{}", crate::project::tail(&text, 10)));
+                        return Err("the game did not start".into());
                     }
                     std::thread::sleep(Duration::from_millis(20));
                 }
@@ -71,8 +83,8 @@ impl Game {
             }
         };
         stream.set_nonblocking(false).map_err(|e| e.to_string())?;
-        let mut game = Self { child, stream, buffer: Vec::new(), thread: 1, log };
-        game.wait_for("set_pid", Duration::from_secs(20))?;
+        let mut game = Self { child, stream, buffer: Vec::new(), thread: 1, log, keep_log: true, reported: Vec::new() };
+        game.wait_for("set_pid", limit)?;
         Ok(game)
     }
 
@@ -103,9 +115,19 @@ impl Game {
         Ok(())
     }
 
-    fn next(&mut self, end: Instant) -> Result<Option<Message>> {
+    /// The next message, or `None` when `end` comes first.
+    pub fn next(&mut self, end: Instant) -> Result<Option<Message>> {
         loop {
             if let Some(packet) = self.take_packet()? {
+                let text = |i: usize| packet.data.get(i).and_then(Value::as_str).unwrap_or_default().to_owned();
+                match packet.name.as_str() {
+                    // Fields 7, 8 and 9: the failed check, its explanation, and whether it is only a warning.
+                    "error" if packet.data.get(9) == Some(&Value::Bool(false)) => {
+                        self.reported.push(if text(8).is_empty() { text(7) } else { text(8) });
+                    }
+                    "game_view:alert" => self.reported.push(text(0)),
+                    _ => {}
+                }
                 return Ok(Some(packet));
             }
             let left = end.saturating_duration_since(Instant::now());
@@ -199,23 +221,32 @@ impl Game {
         self.send("scene:live_node_call", &Value::Array(data))
     }
 
-    /// Asks the game for a picture of its window and moves it to `to`.
-    pub fn screenshot(&mut self, to: &Path) -> Result<(i64, i64)> {
-        self.send("scene:rq_screenshot", &json!([1]))?;
-        let data = self.wait_for("game_view:get_screenshot", Duration::from_secs(20))?.data;
-        let [_, width, height, file] = data.as_slice() else { return Err("unexpected screenshot answer".into()) };
-        let file = Path::new(file.as_str().unwrap_or_default());
-        let bytes = fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        crate::project::write(to, &bytes)?;
-        let _ = fs::remove_file(file);
-        Ok((width.as_i64().unwrap_or(0), height.as_i64().unwrap_or(0)))
+    /// Waits for the game to end by itself. `None` if it is still running after `limit`.
+    pub fn wait(&mut self, limit: Duration) -> Option<ExitStatus> {
+        let end = Instant::now() + limit;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(5)),
+                _ => return None,
+            }
+        }
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// The problems the game printed so far.
+    pub fn problems(&self) -> Vec<Problem> {
+        engine::scan_log(&String::from_utf8_lossy(&fs::read(&self.log).unwrap_or_default()))
     }
 
     /// Stops the game and returns the problems it printed.
     pub fn stop(mut self) -> Vec<Problem> {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        engine::scan_log(&String::from_utf8_lossy(&fs::read(&self.log).unwrap_or_default()))
+        self.problems()
     }
 }
 
@@ -223,7 +254,9 @@ impl Drop for Game {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = fs::remove_file(&self.log);
+        if !self.keep_log {
+            let _ = fs::remove_file(&self.log);
+        }
     }
 }
 
@@ -258,7 +291,16 @@ fn encode(value: &Value, out: &mut Vec<u8>) -> Result<()> {
                 encode(item, out)?;
             }
         }
-        Value::Object(_) => return Err("dictionaries cannot be sent to the game".into()),
+        // The one kind of object that can be sent: {"x": 1, "y": 2}, a Vector2i.
+        Value::Object(o) => {
+            let side = |k: &str| o.get(k).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok());
+            let (Some(x), Some(y)) = (side("x"), side("y")) else {
+                return Err("dictionaries cannot be sent to the game".into());
+            };
+            tag(6);
+            out.extend(x.to_le_bytes());
+            out.extend(y.to_le_bytes());
+        }
     }
     Ok(())
 }

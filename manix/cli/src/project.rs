@@ -3,6 +3,7 @@
 use crate::engine;
 use crate::process;
 use crate::report::{Problem, Result, Severity};
+use crate::scenario::Size;
 use serde::Deserialize;
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
@@ -83,6 +84,32 @@ impl Project {
             return Err(format!("manix.toml: {} needs a reason", empty.path));
         }
         Ok(Self { godot: root.join("godot"), root, config })
+    }
+
+    /// A game to play: a manix game, or any folder with a `project.godot`.
+    pub fn open_to_play(from: &Path) -> Result<Self> {
+        let folder = from.canonicalize().map_err(|e| format!("{}: {e}", from.display()))?;
+        if !folder.join("project.godot").is_file() {
+            return Self::open(&folder);
+        }
+        match Self::open(&folder) {
+            Ok(project) if project.godot == folder => Ok(project),
+            _ => Ok(Self {
+                root: folder.clone(),
+                godot: folder,
+                config: Config { godot: String::new(), gdscript: Vec::new() },
+            }),
+        }
+    }
+
+    /// The window size in the project settings.
+    pub fn size(&self) -> Size {
+        let text = fs::read_to_string(self.godot.join("project.godot")).unwrap_or_default();
+        let side = |name: &str, default: u32| {
+            let key = format!("window/size/viewport_{name}=");
+            text.lines().find_map(|l| l.strip_prefix(&key)?.trim().parse().ok()).unwrap_or(default)
+        };
+        Size(side("width", 1152), side("height", 648))
     }
 
     pub fn relative(&self, path: &Path) -> String {

@@ -19,6 +19,7 @@ when all is well. Never judge the engine by its own exit code: on macOS it is 0 
 | `crates/rules` | All game rules, in plain Rust. No `godot` dependency, no clock, no hidden randomness: pass them in. Test with `#[test]`. |
 | `crates/game` | The thin layer that connects rules to Godot nodes. No rules here. How this layer works is still being decided, so keep it small. |
 | `godot/` | Project settings, scenes, assets, and scene tests in `tests/scenes.toml`. |
+| `play/` | Scenarios for `manix play`: the game played through real touches, from the outside. |
 
 ## Types are the blueprint
 
@@ -37,15 +38,16 @@ GDScript is not allowed unless Rust cannot do the job. Then list the file and th
 | `manix check` | Compiler, clippy, missing files, classes, properties and signals in scenes, engine errors |
 | `manix test` | `cargo test`, then the scene tests in the real engine |
 | `manix inspect [--node /root/Main]` | Node tree or one node's properties from a running game |
-| `manix shot out.png --window` | Picture of the game. Headless mode draws nothing, so it opens a window |
+| `manix play run . play/three_taps.toml` | Play the game by a file of commands. `manix play live .` takes them from stdin |
+| `manix shot out.png` | Picture of the game |
 | `manix run --seconds 5` | Run without a window, and get the log |
 | `manix export android` or `ios` | APK, or Xcode project, in `build/` |
 | `manix doctor` | What this machine lacks |
 
 Good to know:
 
-- `--window` may take focus from the person using this machine. Use it only when they agreed.
-  `manix test` skips picture tests without it, and says so.
+- Nothing here opens a window, takes focus or makes a sound, except `manix run --window`, which is for people.
+- `manix play` exits 0 if the game passed, 1 if it failed, and 2 if the test itself could not run.
 - Plain `cargo test -p rules` also works. For the rest use `manix`, which shares compiled code between games.
 - After a Rust change, restart an open editor. On macOS it keeps running the old library.
 - `check` opens each scene alone for half a second, so every scene must be able to open by itself.

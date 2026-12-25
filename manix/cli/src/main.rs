@@ -3,17 +3,24 @@
 mod debugger;
 mod engine;
 mod export;
+mod picture;
+mod play;
 mod process;
 mod project;
 mod report;
+mod scenario;
 mod scene_tests;
 mod scenes;
+mod stage;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use debugger::Game;
+use play::Play;
 use project::{Compiler, Project, Target};
 use report::{Problem, Report, Result, Severity};
+use scenario::Size;
 use serde_json::{Value, json};
+use stage::{Launch, Stage};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -38,13 +45,10 @@ enum Commands {
     New { folder: PathBuf },
     /// Find every mistake that can be found without playing: compiler, clippy, scenes, engine errors.
     Check,
-    /// Run Rust tests, then scene tests.
+    /// Run Rust tests, then scene tests. Opens no window.
     Test {
-        /// Also run tests that compare pictures. They open a window and may take focus.
-        #[arg(long)]
-        window: bool,
         /// Save new pictures instead of comparing with the old ones.
-        #[arg(long, requires = "window")]
+        #[arg(long)]
         update_pictures: bool,
     },
     /// Build and run the game, without a window unless asked.
@@ -58,18 +62,22 @@ enum Commands {
         #[arg(long)]
         window: bool,
     },
-    /// Save a picture of the game window. Needs --window.
+    /// Save a picture of the game. Opens no window.
     Shot {
         out: PathBuf,
-        /// Agree to open a window, which may take focus. Headless mode draws nothing.
-        #[arg(long)]
-        window: bool,
         #[arg(long)]
         scene: Option<String>,
-        /// How long the game runs before the picture.
+        /// Seconds of game time before the picture.
         #[arg(long, default_value_t = 1.0)]
         after: f32,
+        /// Size, such as 1080x1920. The project's own by default.
+        #[arg(long)]
+        size: Option<Size>,
     },
+    /// Play, test and record a game by commands, without a window, focus or sound.
+    /// Exits 0 if the game passed, 1 if it failed, 2 if the test itself could not run.
+    #[command(subcommand)]
+    Play(Play),
     /// Run the game without a window and print its node tree, or one node's properties.
     Inspect {
         /// Full path, such as /root/Main.
@@ -103,15 +111,14 @@ fn main() -> ExitCode {
         Commands::Doctor => doctor(),
         Commands::New { folder } => new(folder),
         Commands::Check => with_project(&cli.project, "check", check),
-        Commands::Test { window, update_pictures } => {
-            with_project(&cli.project, "test", |p, r| test(p, r, *window, *update_pictures))
-        }
+        Commands::Test { update_pictures } => with_project(&cli.project, "test", |p, r| test(p, r, *update_pictures)),
         Commands::Run { scene, seconds, window } => {
             with_project(&cli.project, "run", |p, r| run(p, r, scene.as_deref(), *seconds, *window))
         }
-        Commands::Shot { out, window, scene, after } => {
-            with_project(&cli.project, "shot", |p, r| shot(p, r, out, *window, scene.as_deref(), *after))
+        Commands::Shot { out, scene, after, size } => {
+            with_project(&cli.project, "shot", |p, r| shot(p, r, out, scene.as_deref(), *after, *size))
         }
+        Commands::Play(what) => play::play(what),
         Commands::Inspect { node, scene, after, set } => {
             with_project(&cli.project, "inspect", |p, r| inspect(p, r, node.as_deref(), scene.as_deref(), *after, set))
         }
@@ -119,11 +126,13 @@ fn main() -> ExitCode {
             with_project(&cli.project, "export", |p, r| export_game(p, r, *platform, *release))
         }
     };
-    match serde_json::to_string_pretty(&report) {
+    // A live game answers in lines, so its report is one line too.
+    let live = matches!(cli.command, Commands::Play(Play::Live { .. }));
+    match if live { serde_json::to_string(&report) } else { serde_json::to_string_pretty(&report) } {
         Ok(text) => println!("{text}"),
         Err(e) => eprintln!("manix: {e}"),
     }
-    if report.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    ExitCode::from(report.exit_code)
 }
 
 fn with_project(from: &Path, name: &'static str, work: impl FnOnce(&Project, &mut Report)) -> Report {
@@ -258,7 +267,7 @@ fn settings(project: &Project) -> Result<Vec<Problem>> {
     Ok(problems)
 }
 
-fn test(project: &Project, report: &mut Report, window: bool, update_pictures: bool) {
+fn test(project: &Project, report: &mut Report, update_pictures: bool) {
     report.step("rust tests", || {
         // cargo's JSON covers compiling only, so a failed test arrives as the end of its text.
         let output = process::run(
@@ -282,7 +291,7 @@ fn test(project: &Project, report: &mut Report, window: bool, update_pictures: b
     };
     if !tests.is_empty() && prepare(project, report) {
         for test in tests {
-            report.step(format!("scene test: {}", test.name), || test.run(project, window, update_pictures));
+            report.step(format!("scene test: {}", test.name), || test.run(project, update_pictures));
         }
     }
 }
@@ -308,21 +317,29 @@ fn run(project: &Project, report: &mut Report, scene: Option<&str>, seconds: Opt
     report.data = Some(json!({ "log": project::tail(&engine::strip_ansi(&log), 200) }));
 }
 
-fn shot(project: &Project, report: &mut Report, out: &Path, window: bool, scene: Option<&str>, after: f32) {
-    if !window {
-        report.step("shot", || Err("a picture needs a window, which may take focus. Add --window to allow it".into()));
-        return;
-    }
+fn shot(project: &Project, report: &mut Report, to: &Path, scene: Option<&str>, after: f32, size: Option<Size>) {
     if !prepare(project, report) {
         return;
     }
     let mut data = None;
     report.step("shot", || {
-        let mut game = Game::start(&project.godot, scene, &[])?;
-        game.idle(duration(after))?;
-        let (width, height) = game.screenshot(out)?;
-        data = Some(json!({ "file": out, "width": width, "height": height }));
-        Ok(game.stop())
+        let out = process::temp_path("shot");
+        let mut stage = Stage::start(&Launch {
+            project: &project.godot,
+            scene,
+            size: size.unwrap_or_else(|| project.size()),
+            out: &out,
+            movie: None,
+            limit: Duration::from_secs(60),
+            args: &[],
+        })?;
+        stage.step(play::frames(after))?;
+        let picture = stage.shot(to)?.result?;
+        data = Some(json!({ "file": to, "width": picture["width"], "height": picture["height"] }));
+        let problems = stage.end();
+        drop(stage);
+        let _ = fs::remove_dir_all(&out);
+        Ok(problems)
     });
     report.data = data;
 }
@@ -340,7 +357,7 @@ fn inspect(
     }
     let mut data = None;
     report.step("inspect", || {
-        let mut game = Game::start(&project.godot, scene, &["--headless"])?;
+        let mut game = Game::start_headless(&project.godot, scene)?;
         game.idle(duration(after))?;
         data = Some(match node {
             None => {

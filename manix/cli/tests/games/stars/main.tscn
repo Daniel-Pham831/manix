@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+
+[node name="Main" type="Node2D" groups=["manix"]]
+script = ExtResource("1")
+
+[node name="Hud" type="CanvasLayer" parent="." groups=["manix_hud"]]
+
+[node name="Score" type="Label" parent="Hud"]
+offset_left = 20.0
+offset_top = 20.0
+theme_override_font_sizes/font_size = 60
+text = "0"
+
+[node name="Menu" type="VBoxContainer" parent="Hud"]
+visible = false
+offset_left = 120.0
+offset_top = 400.0
+offset_right = 420.0
+offset_bottom = 700.0
+
+[node name="PlayButton" type="Button" parent="Hud/Menu"]
+custom_minimum_size = Vector2(300, 100)
+theme_override_font_sizes/font_size = 40
+text = "Play"
+
+[node name="LockedButton" type="Button" parent="Hud/Menu"]
+custom_minimum_size = Vector2(300, 60)
+disabled = true
+text = "Locked"
+
+[node name="Result" type="VBoxContainer" parent="Hud"]
+visible = false
+offset_left = 120.0
+offset_top = 400.0
+offset_right = 420.0
+offset_bottom = 700.0
+
+[node name="Best" type="Label" parent="Hud/Result"]
+theme_override_font_sizes/font_size = 40
+
+[node name="HomeButton" type="Button" parent="Hud/Result"]
+custom_minimum_size = Vector2(300, 100)
+theme_override_font_sizes/font_size = 40
+text = "Home"
+
+[node name="Slider" type="HSlider" parent="Hud"]
+offset_left = 120.0
+offset_top = 860.0
+offset_right = 420.0
+offset_bottom = 900.0
+
+[connection signal="pressed" from="Hud/Menu/PlayButton" to="." method="start"]
+[connection signal="pressed" from="Hud/Result/HomeButton" to="." method="show_screen" binds= ["menu"]]

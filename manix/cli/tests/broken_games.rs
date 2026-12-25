@@ -190,24 +190,34 @@ fn copies_do_not_share_results() {
     }
 }
 
-/// Nothing may open a window unless asked: people work on the same machine.
+/// Drawing needs no window. `tests/play.rs` proves that none opens.
 #[test]
-fn windows_only_on_request() {
-    let game = Game::new("window");
+fn pictures_need_no_window() {
+    let game = Game::new("picture");
+    let shot = game.0.join("shot.png");
+    let (ok, report) = game.manix(&["shot", &shot.to_string_lossy(), "--size", "300x500"]);
+    assert!(ok && shot.is_file(), "{report}");
+    assert_eq!((&report["data"]["width"], &report["data"]["height"]), (&300.into(), &500.into()));
+
     game.edit("godot/tests/scenes.toml", "steps = [", "steps = [\n\t{ picture = \"start.png\" },");
-    let (ok, report) = game.manix(&["test"]);
-    assert!(ok && report.to_string().contains("skipped"), "{report}");
-    game.fails(&["shot", "never.png"], "shot", "--window");
+    game.fails(&["test"], "scene test: three taps finish the session", "--update-pictures");
+    assert!(game.manix(&["test", "--update-pictures"]).0);
+    assert!(game.manix(&["test"]).0);
+    game.edit("godot/main.tscn", "text = \"Tap\"", "text = \"Something else\"");
+    game.fails(&["test"], "scene test: three taps finish the session", "of the picture changed");
 }
 
+/// The starter has no code for `manix play`: node names and properties are enough.
 #[test]
-#[ignore = "opens a window"]
-fn changed_picture() {
-    let game = Game::new("picture");
-    game.edit("godot/tests/scenes.toml", "steps = [", "steps = [\n\t{ picture = \"start.png\", tolerance = 0.0001 },");
-    game.fails(&["test", "--window"], "scene test: three taps finish the session", "--update-pictures");
-    assert!(game.manix(&["test", "--window", "--update-pictures"]).0);
-    assert!(game.manix(&["test", "--window"]).0);
-    game.edit("godot/main.tscn", "text = \"Tap\"", "text = \"Something else\"");
-    game.fails(&["test", "--window"], "scene test: three taps finish the session", "picture differs");
+fn starter_can_be_played() {
+    let game = Game::new("starter-play");
+    let play = || {
+        let (folder, file) = (game.0.to_string_lossy(), game.0.join("play/three_taps.toml"));
+        manix(&["play", "run", &folder, &file.to_string_lossy()])
+    };
+    let (ok, report) = play();
+    assert!(ok, "{report:#}");
+    game.edit("crates/rules/src/lib.rs", "self.taps.0 += 1;", "self.taps.0 += 2;");
+    let (ok, report) = play();
+    assert!(!ok && report.to_string().contains("/root/Main:taps is 2, expected == 1"), "{report:#}");
 }

@@ -1,0 +1,12 @@
+# Played by `manix play run . play/three_taps.toml`, through real touches. `manix play live --help`
+# lists the commands.
+name = "three taps"
+
+steps = '''
+tap Tap
+expect /root/Main:taps == 1
+tap Tap
+tap Tap
+tap Tap         # over the goal, so it does not count
+expect /root/Main:taps == 3
+'''
