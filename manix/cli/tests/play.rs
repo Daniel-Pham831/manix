@@ -84,10 +84,26 @@ impl Game {
         let real = std::env::var("MANIX_GODOT")
             .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../bin/godot.macos.editor.arm64").into());
         let (engine, notes) = (self.path("engine"), self.path("imports"));
-        let note = format!("case \" $* \" in *\" --import \"*) echo import >> '{notes}' ;; esac");
-        fs::write(&engine, format!("#!/bin/sh\n{note}\nexec '{real}' \"$@\"\n")).unwrap();
+        let edit = self.path("edit");
+        let script = format!(
+            "#!/bin/sh
+case \" $* \" in *\" --import \"*) ;; *) exec '{real}' \"$@\" ;; esac
+echo import >> '{notes}'
+'{real}' \"$@\"
+code=$?
+if [ -f '{edit}' ]; then sh '{edit}'; rm '{edit}'; fi
+exit $code
+"
+        );
+        fs::write(&engine, script).unwrap();
         fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).unwrap();
         engine
+    }
+
+    fn imports_after_playing(&self, scenario: &str, engine: &str) -> usize {
+        let (code, report) = report(self.command(scenario, &[]).env("MANIX_GODOT", engine));
+        assert_eq!(code, 0, "{report:#}");
+        self.imports()
     }
 
     fn imports(&self) -> usize {
@@ -366,11 +382,7 @@ fn a_change_is_imported_once_and_compiled_code_never() {
     let game = Game::new("stars", "imports");
     let engine = game.engine_that_notes_imports();
     let scenario = game.scenario("steps", "step 1", "");
-    let play = || {
-        let (code, report) = report(game.command(&scenario, &[]).env("MANIX_GODOT", &engine));
-        assert_eq!(code, 0, "{report:#}");
-        game.imports()
-    };
+    let play = || game.imports_after_playing(&scenario, &engine);
     assert_eq!(play(), 1, "a new project");
     assert_eq!(play(), 1, "nothing changed");
     fs::write(game.path("game/code.wasm"), "one").unwrap();
@@ -379,6 +391,18 @@ fn a_change_is_imported_once_and_compiled_code_never() {
     assert_eq!(play(), 1, "a changed wasm file");
     game.edit("main.gd", "const ROUND: float = 6.0", "const ROUND: float = 7.0");
     assert_eq!(play(), 2, "a changed script");
+}
+
+#[test]
+fn a_file_that_changes_while_the_engine_imports_is_imported_by_the_next_run() {
+    let game = Game::new("stars", "edited");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let play = || game.imports_after_playing(&scenario, &engine);
+    fs::write(game.path("edit"), format!("echo '# edited' >> '{}'", game.path("game/main.gd"))).unwrap();
+    assert_eq!(play(), 1, "a new project");
+    assert_eq!(play(), 2, "a script that changed after the engine had read it");
+    assert_eq!(play(), 2, "nothing changed");
 }
 
 #[test]

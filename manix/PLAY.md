@@ -12,7 +12,8 @@ manix play live <game>                    commands from stdin, one line of JSON 
 still, so thinking time never changes the result. Time moves at exactly 60 frames per game second.
 
 A project is imported again only when a file that the engine imports has changed, so not after a new `.wasm`.
-Several runs may start at once in one project: one imports, and the others wait for it.
+Several runs may start at once in one project: one imports, and the others wait for it. The next run imports
+again if a file changed during the import, or if the import printed a warning or an error.
 
 | Option | Use |
 |---|---|
