@@ -68,6 +68,7 @@ pub struct Stage {
     limit: Duration,
     asked: u64,
     seen_errors: usize,
+    seen_warnings: usize,
 }
 
 impl Stage {
@@ -113,6 +114,7 @@ impl Stage {
             limit: launch.limit,
             asked: 0,
             seen_errors: 0,
+            seen_warnings: 0,
         };
         // The OpenGL renderer starts at 0x0 without this.
         stage.game.send("embed:window_size", &json!([{ "x": width, "y": height }])).map_err(blame)?;
@@ -212,12 +214,19 @@ impl Stage {
         problems
     }
 
+    pub fn logged_warnings(&self) -> Vec<Problem> {
+        let mut warnings = self.game.problems();
+        warnings.retain(|p| p.severity == Severity::Warning);
+        warnings
+    }
+
     /// Errors since the last call.
     pub fn new_errors(&mut self) -> Vec<Problem> {
-        let mut problems = self.problems();
-        let new = problems.split_off(self.seen_errors.min(problems.len()));
-        self.seen_errors += new.len();
-        new
+        unseen(self.problems(), &mut self.seen_errors)
+    }
+
+    pub fn new_warnings(&mut self) -> Vec<Problem> {
+        unseen(self.logged_warnings(), &mut self.seen_warnings)
     }
 
     /// Ends the game and returns every problem it had. Only a game that is still there to confirm
@@ -247,4 +256,10 @@ impl Stage {
         drop(self);
         let _ = fs::remove_dir_all(home);
     }
+}
+
+fn unseen(mut all: Vec<Problem>, seen: &mut usize) -> Vec<Problem> {
+    let new = all.split_off((*seen).min(all.len()));
+    *seen += new.len();
+    new
 }

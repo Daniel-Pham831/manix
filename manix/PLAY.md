@@ -30,6 +30,10 @@ still, so thinking time never changes the result. Time moves at exactly 60 frame
 | 1 | The game failed. The report has the reason, and a picture and the state if the game still answered |
 | 2 | The test could not run: no engine, a mistake in the scenario, no ffmpeg, a start that took too long |
 
+A warning in the game's log does not fail a run. The report lists all of them, each one once, in
+`data.warnings`, and a line has its own under `warnings`, also in `play live`. Look at them, or let your
+script decide: a game that stops broken code and starts it again may say so only in a warning.
+
 ## Scenario
 
 ```toml

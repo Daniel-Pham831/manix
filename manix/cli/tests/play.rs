@@ -2,7 +2,7 @@
 //! broken copy, never pass one by mistake, and never bother the person at this machine.
 //! Needs the engine binary and ffmpeg.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -320,6 +320,30 @@ until starts == 2 within 100000
 until screen == menu within 120
 ";
     game.passes(steps, &[]);
+}
+
+#[test]
+fn warnings_are_listed_apart_from_problems_and_do_not_fail_the_game() {
+    let game = Game::new("stars", "warnings");
+    let menu = "until screen == menu within 60\n";
+    let quiet = game.passes(menu, &[]);
+    assert_eq!(quiet["data"]["warnings"], json!([]));
+
+    game.edit(
+        "main.gd",
+        "\tclick.play()\n\tscore = 0\n",
+        "\tfor i: int in 2: push_warning(\"code stopped\")\n\tscore = 0\n",
+    );
+    let steps = format!("{menu}tap PlayButton\nstep 2");
+    let report = game.passes(&steps, &[]);
+    assert_eq!(problems(&report), "");
+    let (all, lines) = (&report["data"]["warnings"], &report["data"]["lines"]);
+    assert_eq!((all[0]["message"].as_str(), all.get(1)), (Some("code stopped"), None), "{report:#}");
+    assert!(lines[1]["warnings"][0].as_str().unwrap().starts_with("code stopped"), "{report:#}");
+    assert_eq!(lines[2].get("warnings"), None);
+
+    let (code, answers) = live(&game, &steps);
+    assert_eq!((code, &answers[2]["warnings"]), (0, &lines[1]["warnings"]), "{answers:#?}");
 }
 
 #[test]

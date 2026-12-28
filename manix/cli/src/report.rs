@@ -34,6 +34,16 @@ impl Problem {
     }
 }
 
+pub fn unique(found: Vec<Problem>) -> Vec<Problem> {
+    let mut problems: Vec<Problem> = Vec::new();
+    for problem in found {
+        if !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
+    problems
+}
+
 #[derive(Debug, Serialize)]
 pub struct Step {
     pub name: String,
@@ -69,12 +79,7 @@ impl Report {
     }
 
     pub fn push(&mut self, name: String, start: Instant, found: Vec<Problem>) -> bool {
-        let mut problems: Vec<Problem> = Vec::new();
-        for problem in found {
-            if !problems.contains(&problem) {
-                problems.push(problem);
-            }
-        }
+        let problems = unique(found);
         let ok = problems.iter().all(|p| p.severity != Severity::Error);
         self.ok &= ok;
         if !ok && self.exit_code == 0 {
