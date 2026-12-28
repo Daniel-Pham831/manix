@@ -6,7 +6,7 @@ use crate::report::{Problem, Result, Severity};
 use crate::scenario::Size;
 use serde::Deserialize;
 use std::collections::hash_map::DefaultHasher;
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{Hash, Hasher};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -239,6 +239,7 @@ impl Project {
     pub fn import(&self) -> Result<Vec<Problem>> {
         // Importing starts the whole editor, so skip it when no file changed since a clean one.
         let stamp = self.godot.join(".godot/manix_import");
+        let _alone = lock(&stamp.with_extension("lock"))?;
         if fs::read_to_string(&stamp).is_ok_and(|old| self.fingerprint().is_ok_and(|new| new == old)) {
             return Ok(Vec::new());
         }
@@ -254,9 +255,9 @@ impl Project {
     fn fingerprint(&self) -> Result<String> {
         let mut hasher = DefaultHasher::new();
         engine::binary()?.hash(&mut hasher);
-        for file in self.files(&[])? {
-            let info = fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            (&file, info.len(), info.modified().ok()).hash(&mut hasher);
+        for file in self.files(&[])?.iter().filter(|f| f.extension().is_none_or(|e| e != "wasm")) {
+            let info = fs::metadata(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            (file, info.len(), info.modified().ok()).hash(&mut hasher);
         }
         Ok(format!("{:016x}", hasher.finish()))
     }
@@ -354,6 +355,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn lock(path: &Path) -> Result<File> {
+    write(path, b"")?;
+    let locked = File::open(path).and_then(|file| file.lock().map(|()| file));
+    locked.map_err(|e| format!("{}: {e}", path.display()))
 }
 
 pub fn walk(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>> {

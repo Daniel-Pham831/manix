@@ -11,6 +11,9 @@ manix play live <game>                    commands from stdin, one line of JSON 
 `<game>` is a manix game, or any folder with a `project.godot`. Between two commands the game stands
 still, so thinking time never changes the result. Time moves at exactly 60 frames per game second.
 
+A project is imported again only when a file that the engine imports has changed, so not after a new `.wasm`.
+Several runs may start at once in one project: one imports, and the others wait for it.
+
 | Option | Use |
 |---|---|
 | `--out <folder>` | Where the report, `game.log`, pictures and movies go. A new temporary folder by default |

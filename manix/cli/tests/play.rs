@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -77,6 +78,20 @@ impl Game {
     fn fails(&self, steps: &str, more: &[&str], message: &str) {
         let (code, report) = self.play(steps, more);
         assert!(code == 1 && problems(&report).contains(message), "expected 1 and `{message}`, got {code}: {report:#}");
+    }
+
+    fn engine_that_notes_imports(&self) -> String {
+        let real = std::env::var("MANIX_GODOT")
+            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../bin/godot.macos.editor.arm64").into());
+        let (engine, notes) = (self.path("engine"), self.path("imports"));
+        let note = format!("case \" $* \" in *\" --import \"*) echo import >> '{notes}' ;; esac");
+        fs::write(&engine, format!("#!/bin/sh\n{note}\nexec '{real}' \"$@\"\n")).unwrap();
+        fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).unwrap();
+        engine
+    }
+
+    fn imports(&self) -> usize {
+        fs::read_to_string(self.path("imports")).unwrap_or_default().lines().count()
     }
 }
 
@@ -344,6 +359,46 @@ fn warnings_are_listed_apart_from_problems_and_do_not_fail_the_game() {
 
     let (code, answers) = live(&game, &steps);
     assert_eq!((code, &answers[2]["warnings"]), (0, &lines[1]["warnings"]), "{answers:#?}");
+}
+
+#[test]
+fn a_change_is_imported_once_and_compiled_code_never() {
+    let game = Game::new("stars", "imports");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let play = || {
+        let (code, report) = report(game.command(&scenario, &[]).env("MANIX_GODOT", &engine));
+        assert_eq!(code, 0, "{report:#}");
+        game.imports()
+    };
+    assert_eq!(play(), 1, "a new project");
+    assert_eq!(play(), 1, "nothing changed");
+    fs::write(game.path("game/code.wasm"), "one").unwrap();
+    assert_eq!(play(), 1, "a new wasm file");
+    fs::write(game.path("game/code.wasm"), "another").unwrap();
+    assert_eq!(play(), 1, "a changed wasm file");
+    game.edit("main.gd", "const ROUND: float = 6.0", "const ROUND: float = 7.0");
+    assert_eq!(play(), 2, "a changed script");
+}
+
+#[test]
+fn three_runs_at_once_in_one_folder_import_it_one_time() {
+    let game = Game::new("stars", "together");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let reports: Vec<(i32, Value)> = std::thread::scope(|scope| {
+        let runs = ["a", "b", "c"].map(|name| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_manix"));
+            command.args(["play", "run", &game.path("game"), &scenario, "--out", &game.path(name)]);
+            command.env("MANIX_GODOT", &engine);
+            scope.spawn(move || report(&mut command))
+        });
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    for (code, report) in reports {
+        assert_eq!(code, 0, "{report:#}");
+    }
+    assert_eq!(game.imports(), 1);
 }
 
 #[test]
