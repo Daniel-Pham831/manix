@@ -43,6 +43,9 @@ fn nobody_takes_the_starter_for_a_real_game() {
     says_it_is_a_study("the first line of AGENTS.md", rules.lines().next().unwrap());
     says_it_is_a_study("manix --help", &manix(&["--help"]));
     says_it_is_a_study("manix new --help", &manix(&["new", "--help"]));
-    says_it_is_a_study("README.md", &fs::read_to_string(repo().join("manix/README.md")).unwrap());
+    let readme = fs::read_to_string(repo().join("manix/README.md")).unwrap();
+    says_it_is_a_study("README.md", &readme);
+    let first_use = readme.split("\n## ").find(|section| section.starts_with("First use")).unwrap();
+    assert!(!first_use.contains("manix new"), "First use offers `manix new`: {first_use}");
     assert!(!rules.contains("still being decided"), "AGENTS.md calls the way to connect to Godot undecided");
 }
