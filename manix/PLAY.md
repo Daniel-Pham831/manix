@@ -11,6 +11,10 @@ manix play live <game>                    commands from stdin, one line of JSON 
 `<game>` is a manix game, or any folder with a `project.godot`. Between two commands the game stands
 still, so thinking time never changes the result. Time moves at exactly 60 frames per game second.
 
+A project is imported again only when a file that the engine imports has changed, so not after a new `.wasm`.
+Several runs may start at once in one project: one imports, and the others wait for it. The next run imports
+again if a file changed during the import, or if the import printed a warning or an error.
+
 | Option | Use |
 |---|---|
 | `--out <folder>` | Where the report, `game.log`, pictures and movies go. A new temporary folder by default |
@@ -29,6 +33,10 @@ still, so thinking time never changes the result. Time moves at exactly 60 frame
 | 0 | Every step passed, there was no engine or script error, and the game confirmed its end and exited with 0 |
 | 1 | The game failed. The report has the reason, and a picture and the state if the game still answered |
 | 2 | The test could not run: no engine, a mistake in the scenario, no ffmpeg, a start that took too long |
+
+A warning in the game's log does not fail a run. The report lists all of them, each one once, in
+`data.warnings`, and a line has its own under `warnings`, also in `play live`. Look at them, or let your
+script decide: a game that stops broken code and starts it again may say so only in a warning.
 
 ## Scenario
 
@@ -69,6 +77,26 @@ the scenario's own size and seed.
 
 A value is one the game offers, `perf.draw_calls`, `perf.nodes`, `perf.orphans`, `perf.memory_mb`, or
 `/root/Node:property` for any property of any node.
+
+`until` also waits for a value that is missing, because its node is not there yet. If it is still missing in
+the last frame, the line fails and says so. `get` and `expect` do not wait.
+
+### Waiting for a game that restarts inside the app
+
+```
+game.restart
+until starts == 2 within 100000
+until screen == menu within 100000
+```
+
+- Wait first for something only the new run has, here a count of starts that the game offers. The old run may
+  still be there in the next frame, and `until screen == menu` alone would pass on it. Without such a value,
+  wait until the old nodes are gone, with numbers that fit the game: `until perf.nodes < 40 within 100000`,
+  then `until perf.nodes > 40 within 100000`.
+- Give a very large limit. `manix play` draws frames as fast as the machine can, so half a second by the
+  machine's clock, such as a splash, is a thousand frames or more, and another number each time. It costs
+  nothing, because `until` ends in the first frame in which the value fits. For the same reason do not guess
+  a `step` instead.
 
 ## What a game can add
 

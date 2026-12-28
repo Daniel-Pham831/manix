@@ -2,9 +2,10 @@
 //! broken copy, never pass one by mistake, and never bother the person at this machine.
 //! Needs the engine binary and ffmpeg.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -77,6 +78,36 @@ impl Game {
     fn fails(&self, steps: &str, more: &[&str], message: &str) {
         let (code, report) = self.play(steps, more);
         assert!(code == 1 && problems(&report).contains(message), "expected 1 and `{message}`, got {code}: {report:#}");
+    }
+
+    fn engine_that_notes_imports(&self) -> String {
+        let real = std::env::var("MANIX_GODOT")
+            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../bin/godot.macos.editor.arm64").into());
+        let (engine, notes) = (self.path("engine"), self.path("imports"));
+        let edit = self.path("edit");
+        let script = format!(
+            "#!/bin/sh
+case \" $* \" in *\" --import \"*) ;; *) exec '{real}' \"$@\" ;; esac
+echo import >> '{notes}'
+'{real}' \"$@\"
+code=$?
+if [ -f '{edit}' ]; then sh '{edit}'; rm '{edit}'; fi
+exit $code
+"
+        );
+        fs::write(&engine, script).unwrap();
+        fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).unwrap();
+        engine
+    }
+
+    fn imports_after_playing(&self, scenario: &str, engine: &str) -> usize {
+        let (code, report) = report(self.command(scenario, &[]).env("MANIX_GODOT", engine));
+        assert_eq!(code, 0, "{report:#}");
+        self.imports()
+    }
+
+    fn imports(&self) -> usize {
+        fs::read_to_string(self.path("imports")).unwrap_or_default().lines().count()
     }
 }
 
@@ -216,6 +247,23 @@ fn no_false_pass() {
         ),
         ("late", "", "", "", "until score > 0 within 20", "after 20 frames"),
         ("typo", "", "", "", "expect scroe == 0", "no value 'scroe'"),
+        ("never", "", "", "", "until scroe == 0 within 20", "scroe never appeared in 20 frames: no value 'scroe'"),
+        (
+            "gone",
+            "main.gd",
+            "\tclock += delta\n",
+            "\tclock += delta\n\tif clock > 0.6: remove_from_group(\"manix\")\n",
+            "until screen == result within 20",
+            "screen is gone after 20 frames, it was menu: no value 'screen'",
+        ),
+        (
+            "broken-state",
+            "main.gd",
+            "\nfunc manix_state() -> Dictionary:\n",
+            "\nfunc manix_state() -> Variant:\n\tif screen == \"game\": return 7\n",
+            "tap PlayButton\nuntil screen == result within 5000",
+            "until screen == result within 5000: manix_state of /root/Main gave 7",
+        ),
         ("type", "", "", "", "expect score != menu", "cannot be compared"),
         ("command", "", "", "", "game.dance", "Known: game.catch"),
         (
@@ -276,11 +324,114 @@ fn in_parallel<T: Sync>(cases: &[T], work: impl Fn(&T) + Sync) {
 }
 
 #[test]
+fn until_waits_for_a_game_that_offers_its_values_late_and_restarts_inside_the_app() {
+    let game = Game::new("stars", "restart");
+    game.edit(
+        "main.gd",
+        "func _ready() -> void:\n",
+        "static var starts: int = 0
+
+func manix_game_restart(_args: Array) -> void:
+\tget_tree().reload_current_scene()
+
+func _ready() -> void:
+\tstarts += 1
+\tremove_from_group(\"manix\")
+\tget_tree().create_timer(0.5).timeout.connect(add_to_group.bind(\"manix\"))
+",
+    );
+    game.edit("main.gd", "return {\"screen\"", "return {\"starts\": starts, \"screen\"");
+    let steps = "
+until screen == menu within 120
+expect starts == 1
+tap PlayButton
+expect screen == game
+game.restart
+until starts == 2 within 100000
+until screen == menu within 120
+";
+    game.passes(steps, &[]);
+}
+
+#[test]
+fn warnings_are_listed_apart_from_problems_and_do_not_fail_the_game() {
+    let game = Game::new("stars", "warnings");
+    let menu = "until screen == menu within 60\n";
+    let quiet = game.passes(menu, &[]);
+    assert_eq!(quiet["data"]["warnings"], json!([]));
+
+    game.edit(
+        "main.gd",
+        "\tclick.play()\n\tscore = 0\n",
+        "\tfor i: int in 2: push_warning(\"code stopped\")\n\tscore = 0\n",
+    );
+    let steps = format!("{menu}tap PlayButton\nstep 2");
+    let report = game.passes(&steps, &[]);
+    assert_eq!(problems(&report), "");
+    let (all, lines) = (&report["data"]["warnings"], &report["data"]["lines"]);
+    assert_eq!((all[0]["message"].as_str(), all.get(1)), (Some("code stopped"), None), "{report:#}");
+    assert!(lines[1]["warnings"][0].as_str().unwrap().starts_with("code stopped"), "{report:#}");
+    assert_eq!(lines[2].get("warnings"), None);
+
+    let (code, answers) = live(&game, &steps);
+    assert_eq!((code, &answers[2]["warnings"]), (0, &lines[1]["warnings"]), "{answers:#?}");
+}
+
+#[test]
+fn a_change_is_imported_once_and_compiled_code_never() {
+    let game = Game::new("stars", "imports");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let play = || game.imports_after_playing(&scenario, &engine);
+    assert_eq!(play(), 1, "a new project");
+    assert_eq!(play(), 1, "nothing changed");
+    fs::write(game.path("game/code.wasm"), "one").unwrap();
+    assert_eq!(play(), 1, "a new wasm file");
+    fs::write(game.path("game/code.wasm"), "another").unwrap();
+    assert_eq!(play(), 1, "a changed wasm file");
+    game.edit("main.gd", "const ROUND: float = 6.0", "const ROUND: float = 7.0");
+    assert_eq!(play(), 2, "a changed script");
+}
+
+#[test]
+fn a_file_that_changes_while_the_engine_imports_is_imported_by_the_next_run() {
+    let game = Game::new("stars", "edited");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let play = || game.imports_after_playing(&scenario, &engine);
+    fs::write(game.path("edit"), format!("echo '# edited' >> '{}'", game.path("game/main.gd"))).unwrap();
+    assert_eq!(play(), 1, "a new project");
+    assert_eq!(play(), 2, "a script that changed after the engine had read it");
+    assert_eq!(play(), 2, "nothing changed");
+}
+
+#[test]
+fn three_runs_at_once_in_one_folder_import_it_one_time() {
+    let game = Game::new("stars", "together");
+    let engine = game.engine_that_notes_imports();
+    let scenario = game.scenario("steps", "step 1", "");
+    let reports: Vec<(i32, Value)> = std::thread::scope(|scope| {
+        let runs = ["a", "b", "c"].map(|name| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_manix"));
+            command.args(["play", "run", &game.path("game"), &scenario, "--out", &game.path(name)]);
+            command.env("MANIX_GODOT", &engine);
+            scope.spawn(move || report(&mut command))
+        });
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    for (code, report) in reports {
+        assert_eq!(code, 0, "{report:#}");
+    }
+    assert_eq!(game.imports(), 1);
+}
+
+#[test]
 fn a_test_that_cannot_run_is_not_a_failed_game() {
     let game = Game::new("stars", "setup");
     let two = |command: &mut Command, message: &str| {
         let (code, report) = report(command);
         assert!(code == 2 && problems(&report).contains(message), "expected 2 and `{message}`, got {code}: {report:#}");
+        report
     };
     let good = game.scenario("good", "step 1", "");
     two(game.command(&good, &[]).env("MANIX_GODOT", "/nowhere/godot"), "engine binary not found");
@@ -290,7 +441,8 @@ fn a_test_that_cannot_run_is_not_a_failed_game() {
     two(Command::new(env!("CARGO_BIN_EXE_manix")).args(["play", "run", "/nowhere", &good]), "/nowhere");
     // Import first, so that only the start itself can go wrong with this engine.
     game.passes("step 1", &[]);
-    two(&mut game.command(&good, &["--limit", "0.001"]), "the game did not start");
+    let report = two(&mut game.command(&good, &["--limit", "0.001"]), "the game did not start");
+    assert_eq!(report["data"]["warnings"], json!([]));
 }
 
 #[test]

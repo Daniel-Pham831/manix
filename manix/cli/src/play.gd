@@ -158,6 +158,10 @@ func _fail(text: String) -> Dictionary:
 	return {"fail": text}
 
 
+func _missing(text: String) -> Dictionary:
+	return {"fail": text, "missing": true}
+
+
 # ---- what the game offers ----
 
 func _hooks(method: String) -> Array[Node]:
@@ -185,27 +189,34 @@ func _read(id: String) -> Variant:
 		var node: Node = root.get_node_or_null(id.get_slice(":", 0))
 		var property: String = id.get_slice(":", 1)
 		if node == null:
-			return _fail("no node %s" % id.get_slice(":", 0))
+			return _missing("no node %s" % id.get_slice(":", 0))
 		if not property in node:
-			return _fail("%s has no property '%s'" % [node.get_path(), property])
+			return _missing("%s has no property '%s'" % [node.get_path(), property])
 		return node.get(property)
 	var probes: Dictionary = _probes()
 	if probes.has(id) or probes.has("fail"):
 		return probes.get(id, probes)
-	return _fail("no value '%s'. Known: %s, or /root/Node:property" % [id, ", ".join(probes.keys() + PERF.keys())])
+	return _missing("no value '%s'. Known: %s, or /root/Node:property" % [id, ", ".join(probes.keys() + PERF.keys())])
 
 
 func _until(id: String, op: String, want: String, limit: int) -> Variant:
 	var value: Variant
+	var last: Array = []
 	for i: int in limit + 1:
 		value = _read(id)
-		if value is Dictionary and value.has("fail"):
+		var failed: bool = value is Dictionary and value.has("fail")
+		if failed and (limit == 0 or not value.has("missing")):
 			return value
-		var same: Variant = _compare(value, op, want)
-		if same is Dictionary:
-			return _fail("%s is %s, %s" % [id, value, same["fail"]])
-		if same:
-			return value
+		if failed and i == limit:
+			var story: String = "is gone after %d frames, it was %s" % [limit, last[0]] if last else "never appeared in %d frames" % limit
+			return _fail("%s %s: %s" % [id, story, value["fail"]])
+		if not failed:
+			var same: Variant = _compare(value, op, want)
+			if same is Dictionary:
+				return _fail("%s is %s, %s" % [id, value, same["fail"]])
+			if same:
+				return value
+			last = [value]
 		if i < limit:
 			await process_frame
 	return _fail("%s is %s%s, expected %s %s" % [id, value, " after %d frames" % limit if limit else "", op, want])

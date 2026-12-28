@@ -6,7 +6,7 @@ use crate::report::{Problem, Result, Severity};
 use crate::scenario::Size;
 use serde::Deserialize;
 use std::collections::hash_map::DefaultHasher;
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{Hash, Hasher};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ use std::time::Duration;
 
 const CARGO_LIMIT: Duration = Duration::from_secs(1800);
 const NDK_API: u32 = 24;
+const WRITTEN_BY_IMPORT: [&str; 3] = ["import", "uid", "translation"];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -239,24 +240,31 @@ impl Project {
     pub fn import(&self) -> Result<Vec<Problem>> {
         // Importing starts the whole editor, so skip it when no file changed since a clean one.
         let stamp = self.godot.join(".godot/manix_import");
-        if fs::read_to_string(&stamp).is_ok_and(|old| self.fingerprint().is_ok_and(|new| new == old)) {
+        let _alone = lock(&stamp.with_extension("lock"))?;
+        if fs::read_to_string(&stamp).is_ok_and(|old| self.fingerprint(&[]).is_ok_and(|new| new == old)) {
             return Ok(Vec::new());
         }
         self.register_extensions()?;
+        let before = self.fingerprint(&WRITTEN_BY_IMPORT)?;
         let (_, problems) = engine::run(&self.godot, &["--headless", "--import"], Duration::from_secs(300))?;
         if problems.is_empty() {
-            write(&stamp, self.fingerprint()?.as_bytes())?;
+            let imported = self.fingerprint(&[])?;
+            // The engine may have read a file before it changed, so then the next run imports again.
+            if self.fingerprint(&WRITTEN_BY_IMPORT)? == before {
+                write(&stamp, imported.as_bytes())?;
+            }
         }
         Ok(problems)
     }
 
-    /// Changes when any file the engine imports is added, removed or edited.
-    fn fingerprint(&self) -> Result<String> {
+    /// Changes when any file the engine imports is added, removed or edited, except files with
+    /// one of these extensions.
+    fn fingerprint(&self, except: &[&str]) -> Result<String> {
         let mut hasher = DefaultHasher::new();
         engine::binary()?.hash(&mut hasher);
-        for file in self.files(&[])? {
-            let info = fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            (&file, info.len(), info.modified().ok()).hash(&mut hasher);
+        for file in self.files(&[])?.iter().filter(|f| !has_extension(f, &["wasm"]) && !has_extension(f, except)) {
+            let info = fs::metadata(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            (file, info.len(), info.modified().ok()).hash(&mut hasher);
         }
         Ok(format!("{:016x}", hasher.finish()))
     }
@@ -356,6 +364,16 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+fn lock(path: &Path) -> Result<File> {
+    write(path, b"")?;
+    let locked = File::open(path).and_then(|file| file.lock().map(|()| file));
+    locked.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x))
+}
+
 pub fn walk(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut open = vec![dir.to_path_buf()];
@@ -368,7 +386,7 @@ pub fn walk(dir: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>> {
                 if !hidden && name != "bin" && name != "target" {
                     open.push(path);
                 }
-            } else if extensions.is_empty() || path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x)) {
+            } else if extensions.is_empty() || has_extension(&path, extensions) {
                 found.push(path);
             }
         }

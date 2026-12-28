@@ -4,7 +4,7 @@
 use crate::picture::{self, Clip};
 use crate::process::temp_path;
 use crate::project::{Project, Target};
-use crate::report::{Problem, Report, Result};
+use crate::report::{Problem, Report, Result, unique};
 use crate::scenario::{self, Line, Op, Scenario, Size};
 use crate::stage::{FPS, Launch, Stage, Stop};
 use clap::{Args, Subcommand};
@@ -114,7 +114,7 @@ impl Player {
         for old in ["report.json", "failure.png"] {
             let _ = fs::remove_file(out.join(old));
         }
-        let mut data = json!({ "out": out, "size": format!("{}x{}", size.0, size.1) });
+        let mut data = json!({ "out": out, "size": format!("{}x{}", size.0, size.1), "warnings": [] });
         report.data = Some(data.clone());
         let builds = project.root.join("Cargo.toml").is_file();
         if builds && !report.step("build", || project.build(Target::Macos, false))
@@ -187,6 +187,10 @@ impl Player {
             entry["errors"] = json!(errors);
             problems.extend(errors.iter().map(|e| format!("error in the game: {e}")));
         }
+        let warnings: Vec<_> = unique(self.stage.new_warnings()).iter().map(described).collect();
+        if !warnings.is_empty() {
+            entry["warnings"] = json!(warnings);
+        }
         self.lines.push(entry);
         Ok(problems)
     }
@@ -214,6 +218,7 @@ impl Player {
         data["frames"] = json!(self.frame);
         data["seconds"] = json!(start.elapsed().as_secs_f32());
         data["lines"] = json!(self.lines);
+        data["warnings"] = json!(unique(self.stage.logged_warnings()));
         // An error that a line already reported is in the log too.
         let told = |p: &Problem, all: &[Problem]| {
             let text = format!("error in the game: {}", p.message);
