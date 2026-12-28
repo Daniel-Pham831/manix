@@ -216,6 +216,23 @@ fn no_false_pass() {
         ),
         ("late", "", "", "", "until score > 0 within 20", "after 20 frames"),
         ("typo", "", "", "", "expect scroe == 0", "no value 'scroe'"),
+        ("never", "", "", "", "until scroe == 0 within 20", "scroe never appeared in 20 frames: no value 'scroe'"),
+        (
+            "gone",
+            "main.gd",
+            "\tclock += delta\n",
+            "\tclock += delta\n\tif clock > 0.6: remove_from_group(\"manix\")\n",
+            "until screen == result within 20",
+            "screen is gone after 20 frames, it was menu: no value 'screen'",
+        ),
+        (
+            "broken-state",
+            "main.gd",
+            "\nfunc manix_state() -> Dictionary:\n",
+            "\nfunc manix_state() -> Variant:\n\tif screen == \"game\": return 7\n",
+            "tap PlayButton\nuntil screen == result within 5000",
+            "until screen == result within 5000: manix_state of /root/Main gave 7",
+        ),
         ("type", "", "", "", "expect score != menu", "cannot be compared"),
         ("command", "", "", "", "game.dance", "Known: game.catch"),
         (
@@ -273,6 +290,36 @@ fn in_parallel<T: Sync>(cases: &[T], work: impl Fn(&T) + Sync) {
             });
         }
     });
+}
+
+#[test]
+fn until_waits_for_a_game_that_offers_its_values_late_and_restarts_inside_the_app() {
+    let game = Game::new("stars", "restart");
+    game.edit(
+        "main.gd",
+        "func _ready() -> void:\n",
+        "static var starts: int = 0
+
+func manix_game_restart(_args: Array) -> void:
+\tget_tree().reload_current_scene()
+
+func _ready() -> void:
+\tstarts += 1
+\tremove_from_group(\"manix\")
+\tget_tree().create_timer(0.5).timeout.connect(add_to_group.bind(\"manix\"))
+",
+    );
+    game.edit("main.gd", "return {\"screen\"", "return {\"starts\": starts, \"screen\"");
+    let steps = "
+until screen == menu within 120
+expect starts == 1
+tap PlayButton
+expect screen == game
+game.restart
+until starts == 2 within 100000
+until screen == menu within 120
+";
+    game.passes(steps, &[]);
 }
 
 #[test]

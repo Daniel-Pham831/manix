@@ -70,6 +70,26 @@ the scenario's own size and seed.
 A value is one the game offers, `perf.draw_calls`, `perf.nodes`, `perf.orphans`, `perf.memory_mb`, or
 `/root/Node:property` for any property of any node.
 
+`until` also waits for a value that is missing, because its node is not there yet. If it is still missing in
+the last frame, the line fails and says so. `get` and `expect` do not wait.
+
+### Waiting for a game that restarts inside the app
+
+```
+game.restart
+until starts == 2 within 100000
+until screen == menu within 100000
+```
+
+- Wait first for something only the new run has, here a count of starts that the game offers. The old run may
+  still be there in the next frame, and `until screen == menu` alone would pass on it. Without such a value,
+  wait until the old nodes are gone, with numbers that fit the game: `until perf.nodes < 40 within 100000`,
+  then `until perf.nodes > 40 within 100000`.
+- Give a very large limit. `manix play` draws frames as fast as the machine can, so half a second by the
+  machine's clock, such as a splash, is a thousand frames or more, and another number each time. It costs
+  nothing, because `until` ends in the first frame in which the value fits. For the same reason do not guess
+  a `step` instead.
+
 ## What a game can add
 
 Nothing is required. The part inside the game is one script that `manix` hands to the engine at start,
