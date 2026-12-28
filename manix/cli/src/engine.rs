@@ -28,7 +28,7 @@ pub fn binary() -> Result<PathBuf> {
         return Ok(path);
     }
     Err(format!(
-        "engine binary not found at {}. Build it with scons (see docs-manix/core-plan.md) or set MANIX_GODOT",
+        "engine binary not found at {}. Build it with scons (see manix/README.md) or set MANIX_GODOT",
         path.display()
     ))
 }
