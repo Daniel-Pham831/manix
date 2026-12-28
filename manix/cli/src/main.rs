@@ -28,8 +28,11 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+const STUDY: &str = "The starter is a native study that tests this command. Its code cannot be patched over the \
+                     network. A real game starts from the manix framework, not from here";
+
 #[derive(Parser)]
-#[command(version, about = "Create, check, test and run manix games without opening the editor")]
+#[command(version, about = "Check, test, play and record games without opening the editor")]
 struct Cli {
     /// Any folder inside the game.
     #[arg(long, global = true, default_value = ".")]
@@ -42,7 +45,7 @@ struct Cli {
 enum Commands {
     /// Say what this machine has and lacks for macOS, Android and iOS.
     Doctor,
-    /// Create a game from the starter project.
+    #[command(about = format!("Copy the starter. {STUDY}"))]
     New { folder: PathBuf },
     /// Find every mistake that can be found without playing: compiler, clippy, scenes, engine errors.
     Check,
@@ -180,7 +183,7 @@ fn new(folder: &Path) -> Report {
                 Err(e) => project::write(&to, e.as_bytes())?,
             }
         }
-        Ok(Vec::new())
+        Ok(vec![Problem { severity: Severity::Warning, ..Problem::error(STUDY) }])
     });
     report.data = Some(json!({ "folder": folder, "next": "manix check && manix test" }));
     report

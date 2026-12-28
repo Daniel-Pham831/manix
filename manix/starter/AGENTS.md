@@ -1,6 +1,8 @@
+**This project is a native study that tests the `manix` command. Its code cannot be patched over the network. A real game starts from the manix framework, not from here.**
+
 # Rules for agents
 
-This game runs on manix, a Godot 4.8 fork. Work from the command line; you do not need the editor.
+This project runs on manix, a Godot 4.8 fork. Work from the command line; you do not need the editor.
 `manix` below means the `manix/manix` script in the engine checkout.
 
 ## The loop
@@ -18,7 +20,7 @@ when all is well. Never judge the engine by its own exit code: on macOS it is 0 
 | Place | What |
 |---|---|
 | `crates/rules` | All game rules, in plain Rust. No `godot` dependency, no clock, no hidden randomness: pass them in. Test with `#[test]` |
-| `crates/game` | The thin layer that connects rules to Godot nodes. No rules here. How this layer works is still being decided, so keep it small |
+| `crates/game` | The thin layer that connects rules to Godot nodes. No rules here, so keep it small |
 | `godot/` | Project settings, scenes, assets, and scene tests in `tests/scenes.toml` |
 | `play/` | Scenarios for `manix play`: the game played through real touches, from the outside |
 | `tools/rules` | The checker of this page. A rule that is wrong gets changed there, with an example in `examples.py` |
