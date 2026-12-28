@@ -114,7 +114,7 @@ impl Player {
         for old in ["report.json", "failure.png"] {
             let _ = fs::remove_file(out.join(old));
         }
-        let mut data = json!({ "out": out, "size": format!("{}x{}", size.0, size.1) });
+        let mut data = json!({ "out": out, "size": format!("{}x{}", size.0, size.1), "warnings": [] });
         report.data = Some(data.clone());
         let builds = project.root.join("Cargo.toml").is_file();
         if builds && !report.step("build", || project.build(Target::Macos, false))

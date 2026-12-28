@@ -431,6 +431,7 @@ fn a_test_that_cannot_run_is_not_a_failed_game() {
     let two = |command: &mut Command, message: &str| {
         let (code, report) = report(command);
         assert!(code == 2 && problems(&report).contains(message), "expected 2 and `{message}`, got {code}: {report:#}");
+        report
     };
     let good = game.scenario("good", "step 1", "");
     two(game.command(&good, &[]).env("MANIX_GODOT", "/nowhere/godot"), "engine binary not found");
@@ -440,7 +441,8 @@ fn a_test_that_cannot_run_is_not_a_failed_game() {
     two(Command::new(env!("CARGO_BIN_EXE_manix")).args(["play", "run", "/nowhere", &good]), "/nowhere");
     // Import first, so that only the start itself can go wrong with this engine.
     game.passes("step 1", &[]);
-    two(&mut game.command(&good, &["--limit", "0.001"]), "the game did not start");
+    let report = two(&mut game.command(&good, &["--limit", "0.001"]), "the game did not start");
+    assert_eq!(report["data"]["warnings"], json!([]));
 }
 
 #[test]
