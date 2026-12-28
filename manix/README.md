@@ -49,7 +49,9 @@ framework, where the logic of the game is a wasm module. The framework is not in
 
 ## A new Godot release
 
-1. Merge the stable tag into `main`, never rebase. For a 4.8.x a shallow clone is enough. A 4.9 needs much more
+1. Merge the stable tag into `main`, never rebase. A shallow clone must reach back to the Godot tag that was
+   merged last: while `git merge-base main <new tag>` prints nothing, run `git fetch --deepen=100`. Never use
+   `--allow-unrelated-histories`, which turns every file that differs into a conflict. A 4.9 needs much more
    history, and a release of the `godot` crate that supports it.
 2. Build the editor, and put its version into `starter/manix.toml`.
 3. Run `test.sh`. `manix play` uses `--embedded`, an internal mode of the editor that may change with any release;

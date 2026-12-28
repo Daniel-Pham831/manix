@@ -185,8 +185,8 @@ fn rules_that_use_godot() {
 #[test]
 fn wrong_engine_version() {
     let game = Game::new("version");
-    game.edit("manix.toml", "4.8.stable", "4.9.stable");
-    game.fails(&["check"], "settings", "asks for Godot 4.9.stable");
+    game.edit("manix.toml", "godot = \"", "godot = \"0.");
+    game.fails(&["check"], "settings", "asks for Godot 0.");
 }
 
 #[test]
