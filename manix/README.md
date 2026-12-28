@@ -6,7 +6,7 @@ What manix adds to Godot. Nothing outside `manix/` is changed, so new Godot rele
 |---|---|
 | `manix` | Script that builds and runs the command. Call it from anywhere. |
 | `cli/` | The command, in Rust |
-| `starter/` | The project that `manix new` copies |
+| `starter/` | The project that `manix new` copies: a native study that tests the command, not the start of a real game |
 | `test.sh` | All checks for the command, with one broken game for each kind of mistake. Needs ffmpeg |
 | `PLAY.md` | How an agent plays, tests and records a game with `manix play` |
 
@@ -16,7 +16,7 @@ What manix adds to Godot. Nothing outside `manix/` is changed, so new Godot rele
 2. Build the editor: in a Python venv with `scons` and `zstandard`, run
    `scons platform=macos arch=arm64 target=editor vulkan=no accesskit=no angle=no scu_build=yes -j4`.
 3. `manix/manix doctor` says what is missing for Android and iOS.
-4. `manix/manix new ../my-game`, then read `AGENTS.md` in the new game.
+4. `manix/manix play run <game> <scenario.toml>` plays any Godot project, see [PLAY.md](PLAY.md).
 
 Compiled files go to `~/Library/Caches/manix`. The `build`, `cli` and `out` folders there can be deleted at
 any time. `android-sdk`, if you put one there, is not a cache.
@@ -29,6 +29,13 @@ any time. `android-sdk`, if you put one there, is not a cache.
 | `ANDROID_NDK_ROOT` | newest NDK in the manix SDK folder, then Unity's |
 
 The command supports macOS on Apple silicon only.
+
+## Do not start a real game with `manix new`
+
+The starter is a native study. The tests of the command copy it and break it, and `check`, `test`, `run`, `shot`,
+`inspect` and `export` work only on a project with its layout. All its code is a native library, which an app on
+iOS or Android may not download, so it cannot be patched over the network. A real game starts from the manix
+framework, where the logic of the game is a wasm module. The framework is not in this repository.
 
 ## Traps, and what the command does about them
 
